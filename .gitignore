@@ -18,6 +18,7 @@ data/processed/*
 # docs/dicionarios/*.pdf
 
 # Modelos salvos e arquivos temporários
+catboost_info/
 *.pkl
 *.joblib
 *.model

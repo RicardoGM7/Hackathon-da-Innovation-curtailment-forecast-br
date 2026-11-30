@@ -1,20 +1,20 @@
 {
-  "versao_oficial": "V4 (Rodada 1 Consolidada)",
+  "versao_oficial": "V4 Definitiva (LightGBM + Regressão Logística + Detector One-vs-Rest REL)",
   "componentes_aprovados": [
     "Base ONS Constrained-off Solar (90 ativos) + Eólica (180 ativos com >=14d), 32 meses (Abr/2024–Nov/2026)",
     "Clima previsto histórico Open-Meteo Previous Runs (ecmwf_ifs025, D+1..D+7, America/Sao_Paulo, 0% nulos)",
-    "Clima ponderado pela Potência Instalada (MW) por subsistema e SIN (24 features extras R1)",
-    "Cruzamento histórico Solar <-> Eólica no subsistema (<= data_ult_ons, zero vazamento)",
-    "Patamar estrutural 60d da própria usina (<= data_ult_ons)",
-    "Decaimento temporal (half-life selecionado exclusivamente em Val_Cal)",
-    "Seleção de features Top-K por gain (K selecionado exclusivamente em Val_Cal)",
-    "Ensemble LightGBM + Regressão Logística com calibração Platt Scaling em Val_Cal",
-    "Regressão de volume em 2 Etapas (P_cal * E[MWh | corte > 0]) com features R1 e decaimento temporal"
+    "Features físicas R1: Clima ponderado por MW + Cruzamento Solar <-> Eólica + Patamar 60d (129 numéricas)",
+    "Decaimento temporal (half-life) e seleção Top-K escolhidos EXCLUSIVAMENTE em Val_Cal",
+    "Ensemble enxuto de 2 famílias complementares: LightGBM + Regressão Logística (Platt Scaling em Val_Cal)",
+    "Regressão de volume em 2 Etapas (P_cal * E[MWh | corte > 0]) com features R1 e decaimento temporal",
+    "Detector Dedicado One-vs-Rest (LightGBM + Platt em Val_Cal) para causa rara REL na Eólica"
   ],
   "componentes_rejeitados_por_ablacao": [
     "Carga horária defasada em MW absolutos e 4 razões relativas (piorou PR-AUC e MAE nas 4 estações)",
     "Pesos artificiais de desbalanceamento (class_weight='balanced' / subamostragem — distorceu probabilidades e Brier)",
-    "Limiares operacionais separados por horizonte D+1..2 vs D+3..7 (empate técnico exato — descartado por simplicidade)"
+    "Limiares operacionais separados por horizonte D+1..2 vs D+3..7 (empate técnico — descartado por simplicidade)",
+    "Temperatura prevista nas 8 capitais / CDD (piorou média das 4 estações e MAE em Solar e Eólica)",
+    "CatBoost no Ensemble 3 famílias (ganho marginal de +0,02 p.p. na Eólica e +0,24 p.p. no Solar custando 4x mais treino — descartado por custo x benefício)"
   ],
   "solar": {
     "fonte": "SOLAR",
@@ -171,6 +171,47 @@
       "delta_prec_r70_pp": 0.68,
       "reducao_fp_pct": 18.8,
       "reducao_mae_pct": 2.0
+    },
+    "causa_ovr_holdout": {
+      "n_teste_com_corte": 56166,
+      "distribuicao_real_pct": {
+        "ENE": 93.86,
+        "CNF": 3.18,
+        "REL": 2.97
+      },
+      "baseline_ultima_causa": {
+        "macro_f1": 0.4158,
+        "f1_REL": 0.1379,
+        "prec_REL": 0.1307,
+        "rec_REL": 0.1459
+      },
+      "one_vs_rest_oficial": {
+        "thr_val_cal": {
+          "ENE": 0.6617,
+          "CNF": 0.1017,
+          "REL": 0.0585
+        },
+        "log_loss": 0.2622,
+        "macro_f1": 0.2966,
+        "weighted_f1": 0.5434,
+        "f1_ENE": 0.5682,
+        "f1_CNF": 0.2697,
+        "f1_REL_combinado": 0.0519,
+        "rel_detector_binario": {
+          "pr_auc_REL": 0.0269,
+          "f1_REL": 0.0596,
+          "prec_REL": 0.0315,
+          "rec_REL": 0.5426,
+          "alertas_REL": 28657,
+          "reais_REL": 1666
+        },
+        "cnf_detector_binario": {
+          "pr_auc_CNF": 0.1448,
+          "f1_CNF": 0.271,
+          "prec_CNF": 0.167,
+          "rec_CNF": 0.7182
+        }
+      }
     }
   },
   "eolica": {
@@ -328,6 +369,47 @@
       "delta_prec_r70_pp": 0.68,
       "reducao_fp_pct": -3.8,
       "reducao_mae_pct": 0.6
+    },
+    "causa_ovr_holdout": {
+      "n_teste_com_corte": 109072,
+      "distribuicao_real_pct": {
+        "ENE": 81.77,
+        "CNF": 12.76,
+        "REL": 5.47
+      },
+      "baseline_ultima_causa": {
+        "macro_f1": 0.6219,
+        "f1_REL": 0.3742,
+        "prec_REL": 0.3775,
+        "rec_REL": 0.3711
+      },
+      "one_vs_rest_oficial": {
+        "thr_val_cal": {
+          "ENE": 0.4415,
+          "CNF": 0.3195,
+          "REL": 0.0761
+        },
+        "log_loss": 0.508,
+        "macro_f1": 0.5655,
+        "weighted_f1": 0.7993,
+        "f1_ENE": 0.8729,
+        "f1_CNF": 0.5555,
+        "f1_REL_combinado": 0.268,
+        "rel_detector_binario": {
+          "pr_auc_REL": 0.2694,
+          "f1_REL": 0.3296,
+          "prec_REL": 0.3494,
+          "rec_REL": 0.3119,
+          "alertas_REL": 5323,
+          "reais_REL": 5964
+        },
+        "cnf_detector_binario": {
+          "pr_auc_CNF": 0.5051,
+          "f1_CNF": 0.5542,
+          "prec_CNF": 0.4339,
+          "rec_CNF": 0.7671
+        }
+      }
     }
   }
 }

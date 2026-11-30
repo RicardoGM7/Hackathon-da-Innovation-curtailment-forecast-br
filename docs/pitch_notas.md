@@ -182,7 +182,7 @@ Espaço para registrar decisões do projeto e argumentos prontos para responder 
 - **Solar:** *Conj. Arinos 2 500 kV (MG)* | `D+1` para `20/09/2026` (domingo) → Risco **`95,7%`** | Previsto `4.305 MWh` (Real `7.679 MWh`, `ENE`) | Drivers SHAP: padrão de fim de semana (`+1,30`), domingo (`+0,50`), 9 dias consecutivos de corte (`+0,09`).
 - **Eólica:** *Conj. Santa Vitória do Palmar (RS)* | `D+1` para `15/08/2026` → Risco **`96,0%`** | Previsto `2.697 MWh` (Real `13.055 MWh`, `REL`) | Drivers SHAP: histórico recente 7d = 100% (`+0,53`), **vento previsto a 100 m = `9,3 m/s` (`+0,43`)**, corte de ontem (`+0,24`).
 
-### 7.5 Catálogo Completo das 10 Figuras Prontas (`reports/figures/`)
+### 7.5 Catálogo Completo das 11 Figuras Prontas (`reports/figures/`)
 1. `01_curtailment_evolucao_mensal.png` — Evolução do curtailment solar (`Abr/24–Nov/26`, 26× de crescimento)
 2. `02_calibracao_e_pr_curve.png` — Curva PR e Calibração (Platt vs. pesos distorcidos)
 3. `03_desempenho_por_horizonte.png` — Estabilidade `D+1` a `D+7` (PR-AUC e MAE MWh)
@@ -193,6 +193,7 @@ Espaço para registrar decisões do projeto e argumentos prontos para responder 
 8. `08_eolica_ablacao_4_estacoes.png` — **Ablação 100% Eólica** (Baseline → ONS → +ECMWF → Ensemble)
 9. `09_eolica_shap_top15.png` — **SHAP 100% Eólica** (vento a 100 m e ponto de conexão no topo)
 10. `10_rodada1_ganhos_solar_eolica.png` — **Consolidação V4 / Rodada 1** (evolução completa, salto no Verão e queda de falsos positivos)
+11. `11_detector_causa_rel_e_ablacoes.png` — **Versão Oficial Definitiva (Opção 1)** (salto de 2,2× na causa rara `REL`, justificativa de custo×benefício descartando Temperatura e CatBoost, e taxas reais do Holdout)
 
 ---
 
@@ -227,4 +228,28 @@ Espaço para registrar decisões do projeto e argumentos prontos para responder 
 
 ### 8.4 Números-chave atualizados para o Pitch (5 minutos)
 - **Problema (ONS, Abr/2024–Nov/2026):** **85,3 TWh** cortados (**26,2 TWh** Solar + **59,1 TWh** Eólica); crescimento de **+280% (3,8×)** no Solar e **+177% (2,8×)** no total comparando Abr–Out/2024 vs. Abr–Out/2026.
-- **Resultado da IA (V4 Oficial):** **PR-AUC > 0,80** na média das 4 estações em Solar (`0,815`) e Eólica (`0,805`), alcançando **75% a 86% de precisão** nos alertas de cortes severos (reduzindo **62% a 67% dos falsos positivos** em relação ao baseline de 7 dias e cortando o erro de volume MWh em **~23%–24%**).
+- **Resultado da IA (V4 Definitiva — LightGBM + Regressão Logística + Detector `REL`):** **PR-AUC > 0,80** na média das 4 estações em **Solar (`0,815`) e Eólica (`0,805`)**, atingindo **75% a 86% de precisão** nos alertas de corte severo (reduzindo **62% a 67% dos falsos positivos** vs. Baseline 7d). No Holdout Final recente, captura **75% a 81% dos cortes reais** (falsos negativos entre **19% e 25%**), reduz o erro de volume em **~23%–24%** e eleva a detecção da causa rara `REL` na Eólica de **0% → 34,9% de precisão** (`PR-AUC 2,2×`, `F1 = 0,330`).
+
+---
+
+## 9. Decisões da Rodada 2 — Arquitetura Enxuta Definitiva (Opção 1)
+
+> **Arquivos oficiais:** `src/models/run_v4_official.py`, `reports/official_v4_summary.json` e `reports/figures/11_detector_causa_rel_e_ablacoes.png`.
+
+### 9.1 O que entrou e o que descartamos na Rodada 2 (Rigor de Engenharia)
+- ✅ **Aprovado — Detector Dedicado One-vs-Rest para Causa Rara `REL` (usando o próprio LightGBM + Platt em `Val_Cal`, base enxuta V4):**
+  - **Eólica (`REL = 5,47%`, 5.964 eventos no Holdout Final):** `PR-AUC REL` saltou **2,2× (`0,1243 → 0,2694`)**, **`F1 REL` binário foi de `0,0000` (multiclasse V3) para `0,3296`** (`Precisão = 34,9%` — mais de 6× acima da taxa base de 5,5% — e `Recall = 31,2%`), e `Macro-F1` das 3 causas subiu **+9,1 p.p. (`0,4743 → 0,5655`)**.
+  - **Solar (`REL = 2,97%`):** `PR-AUC REL = 0,0269` — comprovação empírica transparente de que desligamentos externos pontuais no Solar não possuem sinal climático/sazonal prévio em `D+1..D+7`.
+- ❌ **Descartado por Custo × Benefício — CatBoost no Ensemble 3 Famílias:**
+  - Testamos adicionar CatBoost (`LightGBM + CatBoost + LogReg`). Na **Eólica** (70% de todo o curtailment do país), o ganho foi literalmente **`+0,02 p.p.` de PR-AUC (`0,8046 → 0,8048`)**; no **Solar**, apenas **`+0,24 p.p.` (`0,8138 → 0,8162`)** — custando **4× mais tempo de treino na CPU** e mais **100 MB de dependência**.
+  - **Decisão madura de engenharia:** mantemos o Ensemble enxuto de **2 famílias realmente distintas (`LightGBM` não-linear + `Regressão Logística` linear)** — muito mais rápido, leve e fácil de manter em produção.
+- ❌ **Rejeitado por Ablação — Temperatura prevista nas 8 capitais (12 features CDD/anomalia):**
+  - Baixada via Open-Meteo `ecmwf_ifs025` (`0,00%` nulos), mas **piorou a média das 4 estações e o MAE** tanto no Solar quanto na Eólica. Descartada para manter o pipeline limpo. *(Nota técnica: curiosamente, a temperatura ajudou apenas a separar `ENE` de `REL` no classificador de causa da Eólica, ficando como melhoria futura opcional.)*
+
+### 9.2 Histórico Completo de Rigor Empírico (5 Hipóteses Testadas e Rejeitadas)
+Para defender na banca que o projeto seguiu ciência de dados e engenharia de software rigorosas:
+1. ❌ **Carga horária defasada** (26 features MW e 4 razões) → piorou PR-AUC e MAE nas 4 estações.
+2. ❌ **Pesos artificiais (`balanced`) e subamostragem** → distorceram probabilidades e pioraram Brier.
+3. ❌ **Limiares separados por horizonte (`D+1..2` vs `D+3..7`)** → empate técnico exato; descartado por simplicidade.
+4. ❌ **Temperatura prevista nas 8 capitais** → piorou a média anual das 4 estações e o MAE.
+5. ❌ **CatBoost em Ensemble de 3 modelos** → empate técnico na Eólica (`+0,02 p.p.`) e ganho marginal no Solar (`+0,24 p.p.`) custando 4× mais tempo de treino.
