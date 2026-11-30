@@ -1,0 +1,802 @@
+{
+  "fonte": "SOLAR",
+  "n_ativos": 90,
+  "n_linhas": 454839,
+  "walk_forward_folds": [
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Modelo": "0_Baseline_Med7d",
+      "w_LGB": NaN,
+      "pr_auc": 0.4615,
+      "brier": 0.2349,
+      "prob_med": 0.3656,
+      "taxa_real": 0.3473,
+      "prec_r70_exata": 0.4184,
+      "limiar_val": 0.5714,
+      "prec_oper": 0.499,
+      "rec_oper": 0.4287,
+      "fp_oper": 6175,
+      "fn_oper": 8196,
+      "mae_mwh": 269.61
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Modelo": "A_LGBM_ONS",
+      "w_LGB": 1.0,
+      "pr_auc": 0.5912,
+      "brier": 0.2072,
+      "prob_med": 0.4424,
+      "taxa_real": 0.3473,
+      "prec_r70_exata": 0.4809,
+      "limiar_val": 0.5582,
+      "prec_oper": 0.6244,
+      "rec_oper": 0.4897,
+      "fp_oper": 4227,
+      "fn_oper": 7321,
+      "mae_mwh": 241.5
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Modelo": "C_LGBM_ClimaECMWF",
+      "w_LGB": 1.0,
+      "pr_auc": 0.6498,
+      "brier": 0.1755,
+      "prob_med": 0.3547,
+      "taxa_real": 0.3473,
+      "prec_r70_exata": 0.5779,
+      "limiar_val": 0.6386,
+      "prec_oper": 0.7327,
+      "rec_oper": 0.3351,
+      "fp_oper": 1754,
+      "fn_oper": 9540,
+      "mae_mwh": 213.03
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Modelo": "C_LogReg_ClimaECMWF",
+      "w_LGB": 0.0,
+      "pr_auc": 0.6515,
+      "brier": 0.1833,
+      "prob_med": 0.4257,
+      "taxa_real": 0.3473,
+      "prec_r70_exata": 0.5745,
+      "limiar_val": 0.6467,
+      "prec_oper": 0.6981,
+      "rec_oper": 0.4407,
+      "fp_oper": 2734,
+      "fn_oper": 8024,
+      "mae_mwh": NaN
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Modelo": "C_Ensemble_LGBM_LogReg",
+      "w_LGB": 0.3,
+      "pr_auc": 0.6658,
+      "brier": 0.175,
+      "prob_med": 0.4044,
+      "taxa_real": 0.3473,
+      "prec_r70_exata": 0.5945,
+      "limiar_val": 0.6399,
+      "prec_oper": 0.7238,
+      "rec_oper": 0.3951,
+      "fp_oper": 2163,
+      "fn_oper": 8678,
+      "mae_mwh": 213.03
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Modelo": "0_Baseline_Med7d",
+      "w_LGB": NaN,
+      "pr_auc": 0.6378,
+      "brier": 0.2534,
+      "prob_med": 0.5215,
+      "taxa_real": 0.5372,
+      "prec_r70_exata": 0.586,
+      "limiar_val": 0.2857,
+      "prec_oper": 0.5591,
+      "rec_oper": 0.9311,
+      "fp_oper": 17988,
+      "fn_oper": 1689,
+      "mae_mwh": 310.27
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Modelo": "A_LGBM_ONS",
+      "w_LGB": 1.0,
+      "pr_auc": 0.7903,
+      "brier": 0.203,
+      "prob_med": 0.4831,
+      "taxa_real": 0.5372,
+      "prec_r70_exata": 0.71,
+      "limiar_val": 0.2482,
+      "prec_oper": 0.5846,
+      "rec_oper": 0.937,
+      "fp_oper": 16315,
+      "fn_oper": 1543,
+      "mae_mwh": 263.21
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Modelo": "C_LGBM_ClimaECMWF",
+      "w_LGB": 1.0,
+      "pr_auc": 0.8012,
+      "brier": 0.2,
+      "prob_med": 0.4946,
+      "taxa_real": 0.5372,
+      "prec_r70_exata": 0.7255,
+      "limiar_val": 0.3026,
+      "prec_oper": 0.6554,
+      "rec_oper": 0.8073,
+      "fp_oper": 10399,
+      "fn_oper": 4722,
+      "mae_mwh": 267.32
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Modelo": "C_LogReg_ClimaECMWF",
+      "w_LGB": 0.0,
+      "pr_auc": 0.8246,
+      "brier": 0.1941,
+      "prob_med": 0.453,
+      "taxa_real": 0.5372,
+      "prec_r70_exata": 0.7445,
+      "limiar_val": 0.3115,
+      "prec_oper": 0.678,
+      "rec_oper": 0.8112,
+      "fp_oper": 9441,
+      "fn_oper": 4625,
+      "mae_mwh": NaN
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Modelo": "C_Ensemble_LGBM_LogReg",
+      "w_LGB": 0.35,
+      "pr_auc": 0.8232,
+      "brier": 0.1918,
+      "prob_med": 0.4676,
+      "taxa_real": 0.5372,
+      "prec_r70_exata": 0.7444,
+      "limiar_val": 0.3143,
+      "prec_oper": 0.6718,
+      "rec_oper": 0.8141,
+      "fp_oper": 9745,
+      "fn_oper": 4555,
+      "mae_mwh": 267.32
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Modelo": "0_Baseline_Med7d",
+      "w_LGB": NaN,
+      "pr_auc": 0.6517,
+      "brier": 0.2525,
+      "prob_med": 0.5572,
+      "taxa_real": 0.5434,
+      "prec_r70_exata": 0.6024,
+      "limiar_val": 0.4286,
+      "prec_oper": 0.6024,
+      "rec_oper": 0.8157,
+      "fp_oper": 13859,
+      "fn_oper": 4744,
+      "mae_mwh": 372.22
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Modelo": "A_LGBM_ONS",
+      "w_LGB": 1.0,
+      "pr_auc": 0.8337,
+      "brier": 0.1863,
+      "prob_med": 0.5839,
+      "taxa_real": 0.5434,
+      "prec_r70_exata": 0.7638,
+      "limiar_val": 0.5656,
+      "prec_oper": 0.7283,
+      "rec_oper": 0.7707,
+      "fp_oper": 7403,
+      "fn_oper": 5904,
+      "mae_mwh": 296.45
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Modelo": "C_LGBM_ClimaECMWF",
+      "w_LGB": 1.0,
+      "pr_auc": 0.8472,
+      "brier": 0.1833,
+      "prob_med": 0.6111,
+      "taxa_real": 0.5434,
+      "prec_r70_exata": 0.786,
+      "limiar_val": 0.54,
+      "prec_oper": 0.7159,
+      "rec_oper": 0.8171,
+      "fp_oper": 8348,
+      "fn_oper": 4710,
+      "mae_mwh": 286.1
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Modelo": "C_LogReg_ClimaECMWF",
+      "w_LGB": 0.0,
+      "pr_auc": 0.8506,
+      "brier": 0.1742,
+      "prob_med": 0.5454,
+      "taxa_real": 0.5434,
+      "prec_r70_exata": 0.79,
+      "limiar_val": 0.5424,
+      "prec_oper": 0.7898,
+      "rec_oper": 0.7004,
+      "fp_oper": 4798,
+      "fn_oper": 7714,
+      "mae_mwh": NaN
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Modelo": "C_Ensemble_LGBM_LogReg",
+      "w_LGB": 0.0,
+      "pr_auc": 0.8506,
+      "brier": 0.1742,
+      "prob_med": 0.5454,
+      "taxa_real": 0.5434,
+      "prec_r70_exata": 0.79,
+      "limiar_val": 0.5424,
+      "prec_oper": 0.7898,
+      "rec_oper": 0.7004,
+      "fp_oper": 4798,
+      "fn_oper": 7714,
+      "mae_mwh": 286.1
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Modelo": "0_Baseline_Med7d",
+      "w_LGB": NaN,
+      "pr_auc": 0.6441,
+      "brier": 0.2667,
+      "prob_med": 0.6155,
+      "taxa_real": 0.5891,
+      "prec_r70_exata": 0.6208,
+      "limiar_val": 0.5714,
+      "prec_oper": 0.6208,
+      "rec_oper": 0.7222,
+      "fp_oper": 11662,
+      "fn_oper": 7346,
+      "mae_mwh": 404.96
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Modelo": "A_LGBM_ONS",
+      "w_LGB": 1.0,
+      "pr_auc": 0.8297,
+      "brier": 0.1913,
+      "prob_med": 0.6101,
+      "taxa_real": 0.5891,
+      "prec_r70_exata": 0.7635,
+      "limiar_val": 0.6073,
+      "prec_oper": 0.7669,
+      "rec_oper": 0.6924,
+      "fp_oper": 5566,
+      "fn_oper": 8133,
+      "mae_mwh": 330.9
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Modelo": "C_LGBM_ClimaECMWF",
+      "w_LGB": 1.0,
+      "pr_auc": 0.8663,
+      "brier": 0.1723,
+      "prob_med": 0.5603,
+      "taxa_real": 0.5891,
+      "prec_r70_exata": 0.8214,
+      "limiar_val": 0.5949,
+      "prec_oper": 0.8392,
+      "rec_oper": 0.6636,
+      "fp_oper": 3363,
+      "fn_oper": 8894,
+      "mae_mwh": 298.88
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Modelo": "C_LogReg_ClimaECMWF",
+      "w_LGB": 0.0,
+      "pr_auc": 0.8663,
+      "brier": 0.1718,
+      "prob_med": 0.5828,
+      "taxa_real": 0.5891,
+      "prec_r70_exata": 0.8272,
+      "limiar_val": 0.6064,
+      "prec_oper": 0.832,
+      "rec_oper": 0.6899,
+      "fp_oper": 3684,
+      "fn_oper": 8199,
+      "mae_mwh": NaN
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Modelo": "C_Ensemble_LGBM_LogReg",
+      "w_LGB": 0.15,
+      "pr_auc": 0.8688,
+      "brier": 0.1703,
+      "prob_med": 0.5794,
+      "taxa_real": 0.5891,
+      "prec_r70_exata": 0.8312,
+      "limiar_val": 0.6063,
+      "prec_oper": 0.8372,
+      "rec_oper": 0.6867,
+      "fp_oper": 3530,
+      "fn_oper": 8284,
+      "mae_mwh": 298.88
+    }
+  ],
+  "walk_forward_media": [
+    {
+      "Modelo": "0_Baseline_Med7d",
+      "PR_AUC_med": 0.5988,
+      "Prec_R70_Exata_med": 0.5569,
+      "Prec_Oper_med": 0.5703,
+      "Rec_Oper_med": 0.7244,
+      "FP_Oper_total": 49684,
+      "Brier_med": 0.2519,
+      "MAE_MWh_med": 339.265
+    },
+    {
+      "Modelo": "A_LGBM_ONS",
+      "PR_AUC_med": 0.7612,
+      "Prec_R70_Exata_med": 0.6796,
+      "Prec_Oper_med": 0.676,
+      "Rec_Oper_med": 0.7224,
+      "FP_Oper_total": 33511,
+      "Brier_med": 0.197,
+      "MAE_MWh_med": 283.015
+    },
+    {
+      "Modelo": "C_Ensemble_LGBM_LogReg",
+      "PR_AUC_med": 0.8021,
+      "Prec_R70_Exata_med": 0.74,
+      "Prec_Oper_med": 0.7556,
+      "Rec_Oper_med": 0.6491,
+      "FP_Oper_total": 20236,
+      "Brier_med": 0.1778,
+      "MAE_MWh_med": 266.3325
+    },
+    {
+      "Modelo": "C_LGBM_ClimaECMWF",
+      "PR_AUC_med": 0.7911,
+      "Prec_R70_Exata_med": 0.7277,
+      "Prec_Oper_med": 0.7358,
+      "Rec_Oper_med": 0.6558,
+      "FP_Oper_total": 23864,
+      "Brier_med": 0.1828,
+      "MAE_MWh_med": 266.3325
+    },
+    {
+      "Modelo": "C_LogReg_ClimaECMWF",
+      "PR_AUC_med": 0.7982,
+      "Prec_R70_Exata_med": 0.7341,
+      "Prec_Oper_med": 0.7495,
+      "Rec_Oper_med": 0.6606,
+      "FP_Oper_total": 20657,
+      "Brier_med": 0.1808,
+      "MAE_MWh_med": NaN
+    }
+  ],
+  "holdout_final": {
+    "houve_corte": {
+      "results": [
+        {
+          "Modelo": "0_Baseline_Med7d",
+          "w_LGB": null,
+          "pr_auc": 0.9253,
+          "brier": 0.0834,
+          "prob_med": 0.9066,
+          "taxa_real": 0.9011,
+          "prec_r70_exata": 0.9246,
+          "limiar_val": 0.8571,
+          "prec_oper": 0.9246,
+          "rec_oper": 0.8806,
+          "fp_oper": 4034,
+          "fn_oper": 6707
+        },
+        {
+          "Modelo": "A_LGBM_ONS",
+          "w_LGB": 1.0,
+          "pr_auc": 0.9654,
+          "brier": 0.0726,
+          "prob_med": 0.8966,
+          "taxa_real": 0.9011,
+          "prec_r70_exata": 0.9525,
+          "limiar_val": 0.8869,
+          "prec_oper": 0.9441,
+          "rec_oper": 0.7896,
+          "fp_oper": 2625,
+          "fn_oper": 11815
+        },
+        {
+          "Modelo": "C_LGBM_ClimaECMWF",
+          "w_LGB": 1.0,
+          "pr_auc": 0.9705,
+          "brier": 0.0705,
+          "prob_med": 0.901,
+          "taxa_real": 0.9011,
+          "prec_r70_exata": 0.9639,
+          "limiar_val": 0.8798,
+          "prec_oper": 0.9496,
+          "rec_oper": 0.8295,
+          "fp_oper": 2473,
+          "fn_oper": 9578
+        },
+        {
+          "Modelo": "C_LogReg_ClimaECMWF",
+          "w_LGB": 0.0,
+          "pr_auc": 0.97,
+          "brier": 0.0728,
+          "prob_med": 0.8888,
+          "taxa_real": 0.9011,
+          "prec_r70_exata": 0.9583,
+          "limiar_val": 0.8558,
+          "prec_oper": 0.9507,
+          "rec_oper": 0.7804,
+          "fp_oper": 2275,
+          "fn_oper": 12336
+        },
+        {
+          "Modelo": "C_Ensemble_LGBM_LogReg",
+          "w_LGB": 0.95,
+          "pr_auc": 0.9716,
+          "brier": 0.0704,
+          "prob_med": 0.9003,
+          "taxa_real": 0.9011,
+          "prec_r70_exata": 0.9635,
+          "limiar_val": 0.879,
+          "prec_oper": 0.9497,
+          "rec_oper": 0.8288,
+          "fp_oper": 2465,
+          "fn_oper": 9613
+        }
+      ],
+      "by_horizon": [
+        {
+          "Horizonte": "D+1",
+          "PR_AUC_Base7d": 0.9383,
+          "PR_AUC_Ens": 0.9767,
+          "Brier_Ens": 0.0674
+        },
+        {
+          "Horizonte": "D+2",
+          "PR_AUC_Base7d": 0.927,
+          "PR_AUC_Ens": 0.9747,
+          "Brier_Ens": 0.0695
+        },
+        {
+          "Horizonte": "D+3",
+          "PR_AUC_Base7d": 0.9249,
+          "PR_AUC_Ens": 0.9734,
+          "Brier_Ens": 0.0707
+        },
+        {
+          "Horizonte": "D+4",
+          "PR_AUC_Base7d": 0.9232,
+          "PR_AUC_Ens": 0.9716,
+          "Brier_Ens": 0.0709
+        },
+        {
+          "Horizonte": "D+5",
+          "PR_AUC_Base7d": 0.9195,
+          "PR_AUC_Ens": 0.9684,
+          "Brier_Ens": 0.071
+        },
+        {
+          "Horizonte": "D+6",
+          "PR_AUC_Base7d": 0.9215,
+          "PR_AUC_Ens": 0.9678,
+          "Brier_Ens": 0.0717
+        },
+        {
+          "Horizonte": "D+7",
+          "PR_AUC_Base7d": 0.9231,
+          "PR_AUC_Ens": 0.9682,
+          "Brier_Ens": 0.0717
+        }
+      ]
+    },
+    "corte_severo_20": {
+      "results": [
+        {
+          "Modelo": "0_Baseline_Med7d",
+          "w_LGB": null,
+          "pr_auc": 0.6668,
+          "brier": 0.2592,
+          "prob_med": 0.6061,
+          "taxa_real": 0.5984,
+          "prec_r70_exata": 0.6428,
+          "limiar_val": 0.4286,
+          "prec_oper": 0.6279,
+          "rec_oper": 0.8642,
+          "fp_oper": 19099,
+          "fn_oper": 5067
+        },
+        {
+          "Modelo": "A_LGBM_ONS",
+          "w_LGB": 1.0,
+          "pr_auc": 0.851,
+          "brier": 0.183,
+          "prob_med": 0.5932,
+          "taxa_real": 0.5984,
+          "prec_r70_exata": 0.8021,
+          "limiar_val": 0.5433,
+          "prec_oper": 0.7647,
+          "rec_oper": 0.7618,
+          "fp_oper": 8742,
+          "fn_oper": 8885
+        },
+        {
+          "Modelo": "C_LGBM_ClimaECMWF",
+          "w_LGB": 1.0,
+          "pr_auc": 0.8629,
+          "brier": 0.1773,
+          "prob_med": 0.584,
+          "taxa_real": 0.5984,
+          "prec_r70_exata": 0.8138,
+          "limiar_val": 0.5497,
+          "prec_oper": 0.7908,
+          "rec_oper": 0.7437,
+          "fp_oper": 7340,
+          "fn_oper": 9561
+        },
+        {
+          "Modelo": "C_LogReg_ClimaECMWF",
+          "w_LGB": 0.0,
+          "pr_auc": 0.8736,
+          "brier": 0.1712,
+          "prob_med": 0.5863,
+          "taxa_real": 0.5984,
+          "prec_r70_exata": 0.8328,
+          "limiar_val": 0.5237,
+          "prec_oper": 0.7979,
+          "rec_oper": 0.7634,
+          "fp_oper": 7212,
+          "fn_oper": 8826
+        },
+        {
+          "Modelo": "C_Ensemble_LGBM_LogReg",
+          "w_LGB": 0.55,
+          "pr_auc": 0.8734,
+          "brier": 0.1719,
+          "prob_med": 0.585,
+          "taxa_real": 0.5984,
+          "prec_r70_exata": 0.8304,
+          "limiar_val": 0.5401,
+          "prec_oper": 0.8009,
+          "rec_oper": 0.7537,
+          "fp_oper": 6987,
+          "fn_oper": 9187
+        }
+      ],
+      "by_horizon": [
+        {
+          "Horizonte": "D+1",
+          "PR_AUC_Base7d": 0.6925,
+          "PR_AUC_Ens": 0.8853,
+          "Brier_Ens": 0.1642
+        },
+        {
+          "Horizonte": "D+2",
+          "PR_AUC_Base7d": 0.6624,
+          "PR_AUC_Ens": 0.8758,
+          "Brier_Ens": 0.1704
+        },
+        {
+          "Horizonte": "D+3",
+          "PR_AUC_Base7d": 0.6499,
+          "PR_AUC_Ens": 0.8717,
+          "Brier_Ens": 0.1747
+        },
+        {
+          "Horizonte": "D+4",
+          "PR_AUC_Base7d": 0.6507,
+          "PR_AUC_Ens": 0.8697,
+          "Brier_Ens": 0.1762
+        },
+        {
+          "Horizonte": "D+5",
+          "PR_AUC_Base7d": 0.6566,
+          "PR_AUC_Ens": 0.8684,
+          "Brier_Ens": 0.1749
+        },
+        {
+          "Horizonte": "D+6",
+          "PR_AUC_Base7d": 0.6721,
+          "PR_AUC_Ens": 0.8722,
+          "Brier_Ens": 0.1722
+        },
+        {
+          "Horizonte": "D+7",
+          "PR_AUC_Base7d": 0.6867,
+          "PR_AUC_Ens": 0.8712,
+          "Brier_Ens": 0.1707
+        }
+      ]
+    },
+    "volume_mwh": [
+      {
+        "Modelo": "0_Baseline_Med7d",
+        "mae_mwh": 403.51,
+        "rmse_mwh": 678.84,
+        "mwh_real_d1": 5153186.9,
+        "mwh_prev_d1": 5186254.7,
+        "erro_d1_pct": 0.64
+      },
+      {
+        "Modelo": "A_LGBM_2Etapas_ONS",
+        "mae_mwh": 326.07,
+        "rmse_mwh": 558.3,
+        "mwh_real_d1": 5153186.9,
+        "mwh_prev_d1": 4753485.0,
+        "erro_d1_pct": -7.76
+      },
+      {
+        "Modelo": "C_LGBM_2Etapas_ClimaECMWF",
+        "mae_mwh": 310.01,
+        "rmse_mwh": 542.81,
+        "mwh_real_d1": 5153186.9,
+        "mwh_prev_d1": 4401958.1,
+        "erro_d1_pct": -14.58
+      }
+    ],
+    "causa": {
+      "dist_teste": {
+        "ENE": "93.9%",
+        "CNF": "3.2%",
+        "REL": "3.0%"
+      },
+      "results": [
+        {
+          "Modelo": "0_Baseline_UltimaCausa",
+          "LogLoss_Cal": null,
+          "MacroF1": 0.4158,
+          "WeightedF1": 0.8949,
+          "ENE_F1": 0.9436,
+          "CNF_F1": 0.1659,
+          "REL_F1": 0.1379
+        },
+        {
+          "Modelo": "A_LGBM_Causa_ONS (decai 90d)",
+          "LogLoss_Cal": 0.2542,
+          "MacroF1": 0.4045,
+          "WeightedF1": 0.8887,
+          "ENE_F1": 0.9375,
+          "CNF_F1": 0.2759,
+          "REL_F1": 0.0
+        },
+        {
+          "Modelo": "C_LGBM_Causa_ClimaECMWF (decai 90d)",
+          "LogLoss_Cal": 0.2689,
+          "MacroF1": 0.4122,
+          "WeightedF1": 0.8825,
+          "ENE_F1": 0.93,
+          "CNF_F1": 0.2745,
+          "REL_F1": 0.0322
+        }
+      ],
+      "confusion_matrix_clima": [
+        [
+          47621,
+          4986,
+          108
+        ],
+        [
+          671,
+          1114,
+          0
+        ],
+        [
+          1405,
+          232,
+          29
+        ]
+      ]
+    }
+  },
+  "shap_top15": [
+    {
+      "feature": "frac_corte_tipo_dia_28d",
+      "mean_abs_shap": 0.64229
+    },
+    {
+      "feature": "alvo_dow",
+      "mean_abs_shap": 0.2008
+    },
+    {
+      "feature": "sub_vento100m_prev_ms",
+      "mean_abs_shap": 0.18032
+    },
+    {
+      "feature": "sub_vento100m_cubo_prev",
+      "mean_abs_shap": 0.16221
+    },
+    {
+      "feature": "id_ons",
+      "mean_abs_shap": 0.14297
+    },
+    {
+      "feature": "alvo_eh_fds_ou_feriado",
+      "mean_abs_shap": 0.10381
+    },
+    {
+      "feature": "dias_consec_corte",
+      "mean_abs_shap": 0.0821
+    },
+    {
+      "feature": "taxa_corte_7d",
+      "mean_abs_shap": 0.06683
+    },
+    {
+      "feature": "frac_corte_med_7d",
+      "mean_abs_shap": 0.06378
+    },
+    {
+      "feature": "ult_frac_corte",
+      "mean_abs_shap": 0.05696
+    },
+    {
+      "feature": "alvo_eh_domingo",
+      "mean_abs_shap": 0.04908
+    },
+    {
+      "feature": "taxa_severo_7d",
+      "mean_abs_shap": 0.04421
+    },
+    {
+      "feature": "sub_prop_cnf_30d",
+      "mean_abs_shap": 0.04365
+    },
+    {
+      "feature": "sub_prop_ene_14d",
+      "mean_abs_shap": 0.03023
+    },
+    {
+      "feature": "alvo_dia_ano_sin",
+      "mean_abs_shap": 0.0254
+    }
+  ],
+  "exemplo_individual_shap": {
+    "id_ons": "CJU_MGARN",
+    "nom_usina": "Conj. Arinos 2 500 kV",
+    "estado": "MG",
+    "data_emissao": "2026-09-19",
+    "data_alvo": "2026-09-20",
+    "horizonte": 1,
+    "prob_severo_prevista": 0.957,
+    "mwh_previsto": 4305.0,
+    "mwh_real": 7679.1,
+    "causa_real": "ENE",
+    "top6_fatores_shap": [
+      {
+        "feature": "frac_corte_tipo_dia_28d",
+        "valor": "0.5212892",
+        "impacto_shap": 1.2996
+      },
+      {
+        "feature": "alvo_dow",
+        "valor": "6",
+        "impacto_shap": 0.5017
+      },
+      {
+        "feature": "alvo_eh_fds_ou_feriado",
+        "valor": "1",
+        "impacto_shap": 0.1443
+      },
+      {
+        "feature": "alvo_eh_domingo",
+        "valor": "1",
+        "impacto_shap": 0.1348
+      },
+      {
+        "feature": "id_ons",
+        "valor": "CJU_MGARN",
+        "impacto_shap": 0.103
+      },
+      {
+        "feature": "dias_consec_corte",
+        "valor": "9",
+        "impacto_shap": 0.0926
+      }
+    ]
+  }
+}

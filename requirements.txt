@@ -1,0 +1,22 @@
+# Manipulação de dados tabulares e leitura de Parquet/CSV/Excel
+pandas>=2.2.0
+numpy>=1.26.0
+pyarrow>=15.0.0
+openpyxl>=3.1.0
+
+# Modelagem, métricas, calibração e baselines
+scikit-learn>=1.4.0
+lightgbm>=4.3.0
+
+# Explicabilidade
+shap>=0.45.0
+
+# Visualização (gráficos para validação e pitch)
+matplotlib>=3.8.0
+seaborn>=0.13.0
+
+# Requisições HTTP (para Open-Meteo e APIs públicas)
+requests>=2.31.0
+
+# Leitura de PDFs (para extrair texto dos dicionários de dados do ONS/ANEEL)
+pypdf>=4.0.0

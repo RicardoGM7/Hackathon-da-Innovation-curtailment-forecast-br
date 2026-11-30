@@ -1,0 +1,61 @@
+{
+    "titulo": "DicionarioDados_Usina_Conjunto",
+    "dicionario_simplificado": [
+        {
+            "descricao": "Identificador do subsistema do conjunto de usinas",
+            "codigo": "id_subsistema"
+        },
+        {
+            "descricao": "Nome do subsistema do conjunto de usinas",
+            "codigo": "nom_subsistema"
+        },
+        {
+            "descricao": "Identificador do estado da subestação coletora do conjunto de usinas",
+            "codigo": "estad_id"
+        },
+        {
+            "descricao": "Nome do estado da subestação coletora do conjunto de usinas",
+            "codigo": "nom_estado"
+        },
+        {
+            "descricao": "Tipo da usina",
+            "codigo": "id_tipousina"
+        },
+		{
+            "descricao": "Nome do Tipo da usina",
+            "codigo": "nom_tipousina"
+        },
+        {
+            "descricao": "Código ONS do Conjunto Usina",
+            "codigo": "id_conjuntousina"
+        },
+        {
+            "descricao": "Identificador do conjunto de usinas no ONS. Se o valor for vazio, significa que esta usina não tem associação com conjunto.",
+            "codigo": "id_ons_conjunto"
+        },
+        {
+            "descricao": "Identificador da usina no ONS",
+            "codigo": "id_ons_usina"
+        },
+        {
+            "descricao": "Nome do conjunto de usinas. Se o valor for vazio, significa que esta usina não tem associação com conjunto.",
+            "codigo": "nom_conjunto"
+        },
+        {
+            "descricao": "Nome da usina",
+            "codigo": "nom_usina"
+        },
+        {
+            "descricao": "Código Único do Empreendimento de Geração (CEG), estabelecido pela ANEEL",
+            "codigo": "ceg"
+        },
+        {
+            "descricao": "Data de início do relacionamento da usina e no conjunto. Se a informação do campo “id_ons_conjunto “ for vazia, está data representa data de entrada de operação da Usina ",
+            "codigo": "dat_iniciorelacionamento"
+        },
+        {
+            "descricao": "Data de fim do relacionamento da usina e no conjunto. Se o valor for vazio, significa que esta usina não tem associação com conjunto",
+            "codigo": "dat_fimrelacionamento"
+        }
+    ]
+}

@@ -1,0 +1,168 @@
+{
+  "walk_forward": [
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Config": "0_Baseline_Med7d",
+      "PR_AUC": 0.4615,
+      "Prec_R70_Exata": 0.4184,
+      "Prec_R70_Oper": 0.499,
+      "Rec_Oper": 0.4287,
+      "FP_Oper": 6175,
+      "Brier": 0.2349,
+      "MAE_MWh": 269.61
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Config": "A_ONS_MarcoZero",
+      "PR_AUC": 0.5953,
+      "Prec_R70_Exata": 0.4828,
+      "Prec_R70_Oper": 0.6253,
+      "Rec_Oper": 0.4933,
+      "FP_Oper": 4242,
+      "Brier": 0.2073,
+      "MAE_MWh": 241.81
+    },
+    {
+      "Fold": "F1 Verão (Dez/25-Fev/26)",
+      "Config": "B_ONS_mais_Carga",
+      "PR_AUC": 0.5758,
+      "Prec_R70_Exata": 0.4639,
+      "Prec_R70_Oper": 0.611,
+      "Rec_Oper": 0.4503,
+      "FP_Oper": 4113,
+      "Brier": 0.2089,
+      "MAE_MWh": 240.33
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Config": "0_Baseline_Med7d",
+      "PR_AUC": 0.6378,
+      "Prec_R70_Exata": 0.586,
+      "Prec_R70_Oper": 0.5591,
+      "Rec_Oper": 0.9311,
+      "FP_Oper": 17988,
+      "Brier": 0.2534,
+      "MAE_MWh": 310.27
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Config": "A_ONS_MarcoZero",
+      "PR_AUC": 0.791,
+      "Prec_R70_Exata": 0.7114,
+      "Prec_R70_Oper": 0.5818,
+      "Rec_Oper": 0.9423,
+      "FP_Oper": 16595,
+      "Brier": 0.2037,
+      "MAE_MWh": 263.25
+    },
+    {
+      "Fold": "F2 Outono (Mar-Mai/26)",
+      "Config": "B_ONS_mais_Carga",
+      "PR_AUC": 0.7948,
+      "Prec_R70_Exata": 0.721,
+      "Prec_R70_Oper": 0.5686,
+      "Rec_Oper": 0.9636,
+      "FP_Oper": 17912,
+      "Brier": 0.2058,
+      "MAE_MWh": 266.0
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Config": "0_Baseline_Med7d",
+      "PR_AUC": 0.6517,
+      "Prec_R70_Exata": 0.6024,
+      "Prec_R70_Oper": 0.6024,
+      "Rec_Oper": 0.8157,
+      "FP_Oper": 13859,
+      "Brier": 0.2525,
+      "MAE_MWh": 372.22
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Config": "A_ONS_MarcoZero",
+      "PR_AUC": 0.8336,
+      "Prec_R70_Exata": 0.7633,
+      "Prec_R70_Oper": 0.7285,
+      "Rec_Oper": 0.7652,
+      "FP_Oper": 7344,
+      "Brier": 0.1863,
+      "MAE_MWh": 296.58
+    },
+    {
+      "Fold": "F3 Inverno (Jun-Ago/26)",
+      "Config": "B_ONS_mais_Carga",
+      "PR_AUC": 0.8261,
+      "Prec_R70_Exata": 0.7542,
+      "Prec_R70_Oper": 0.7405,
+      "Rec_Oper": 0.7326,
+      "FP_Oper": 6609,
+      "Brier": 0.1862,
+      "MAE_MWh": 298.22
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Config": "0_Baseline_Med7d",
+      "PR_AUC": 0.6441,
+      "Prec_R70_Exata": 0.6208,
+      "Prec_R70_Oper": 0.6208,
+      "Rec_Oper": 0.7222,
+      "FP_Oper": 11662,
+      "Brier": 0.2667,
+      "MAE_MWh": 404.96
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Config": "A_ONS_MarcoZero",
+      "PR_AUC": 0.8323,
+      "Prec_R70_Exata": 0.7622,
+      "Prec_R70_Oper": 0.7785,
+      "Rec_Oper": 0.6704,
+      "FP_Oper": 5043,
+      "Brier": 0.1897,
+      "MAE_MWh": 333.31
+    },
+    {
+      "Fold": "F4 Primavera (Set-Nov/26)",
+      "Config": "B_ONS_mais_Carga",
+      "PR_AUC": 0.8429,
+      "Prec_R70_Exata": 0.7672,
+      "Prec_R70_Oper": 0.8786,
+      "Rec_Oper": 0.5547,
+      "FP_Oper": 2027,
+      "Brier": 0.1884,
+      "MAE_MWh": 350.9
+    }
+  ],
+  "media_4_trimestres": [
+    {
+      "Config": "0_Baseline_Med7d",
+      "PR_AUC_med": 0.5988,
+      "Prec_R70_Exata_med": 0.5569,
+      "Prec_R70_Oper_med": 0.5703,
+      "Rec_Oper_med": 0.7244,
+      "FP_Oper_total": 49684,
+      "Brier_med": 0.2519,
+      "MAE_MWh_med": 339.265
+    },
+    {
+      "Config": "A_ONS_MarcoZero",
+      "PR_AUC_med": 0.763,
+      "Prec_R70_Exata_med": 0.6799,
+      "Prec_R70_Oper_med": 0.6785,
+      "Rec_Oper_med": 0.7178,
+      "FP_Oper_total": 33224,
+      "Brier_med": 0.1968,
+      "MAE_MWh_med": 283.7375
+    },
+    {
+      "Config": "B_ONS_mais_Carga",
+      "PR_AUC_med": 0.7599,
+      "Prec_R70_Exata_med": 0.6766,
+      "Prec_R70_Oper_med": 0.6997,
+      "Rec_Oper_med": 0.6753,
+      "FP_Oper_total": 30661,
+      "Brier_med": 0.1973,
+      "MAE_MWh_med": 288.8625
+    }
+  ]
+}
