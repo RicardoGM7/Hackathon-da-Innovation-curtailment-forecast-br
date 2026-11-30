@@ -182,7 +182,7 @@ Espaço para registrar decisões do projeto e argumentos prontos para responder 
 - **Solar:** *Conj. Arinos 2 500 kV (MG)* | `D+1` para `20/09/2026` (domingo) → Risco **`95,7%`** | Previsto `4.305 MWh` (Real `7.679 MWh`, `ENE`) | Drivers SHAP: padrão de fim de semana (`+1,30`), domingo (`+0,50`), 9 dias consecutivos de corte (`+0,09`).
 - **Eólica:** *Conj. Santa Vitória do Palmar (RS)* | `D+1` para `15/08/2026` → Risco **`96,0%`** | Previsto `2.697 MWh` (Real `13.055 MWh`, `REL`) | Drivers SHAP: histórico recente 7d = 100% (`+0,53`), **vento previsto a 100 m = `9,3 m/s` (`+0,43`)**, corte de ontem (`+0,24`).
 
-### 7.5 Catálogo Completo das 9 Figuras Prontas (`reports/figures/`)
+### 7.5 Catálogo Completo das 10 Figuras Prontas (`reports/figures/`)
 1. `01_curtailment_evolucao_mensal.png` — Evolução do curtailment solar (`Abr/24–Nov/26`, 26× de crescimento)
 2. `02_calibracao_e_pr_curve.png` — Curva PR e Calibração (Platt vs. pesos distorcidos)
 3. `03_desempenho_por_horizonte.png` — Estabilidade `D+1` a `D+7` (PR-AUC e MAE MWh)
@@ -192,3 +192,39 @@ Espaço para registrar decisões do projeto e argumentos prontos para responder 
 7. `07_shap_modelo_completo.png` — **SHAP 100% Solar** (destaque do Clima ECMWF em verde)
 8. `08_eolica_ablacao_4_estacoes.png` — **Ablação 100% Eólica** (Baseline → ONS → +ECMWF → Ensemble)
 9. `09_eolica_shap_top15.png` — **SHAP 100% Eólica** (vento a 100 m e ponto de conexão no topo)
+10. `10_rodada1_ganhos_solar_eolica.png` — **Consolidação V4 / Rodada 1** (evolução completa, salto no Verão e queda de falsos positivos)
+
+---
+
+## 8. Versão Oficial Consolidada — V4 (Rodada 1: Solar + Eólica)
+
+> **Arquivos oficiais:** `data/processed/solar_horizon_r1.parquet` (`454.839 × 148`, `0%` nulos), `data/processed/eolica_horizon_r1.parquet` (`1.028.426 × 148`, `0%` nulos), `src/models/run_v4_official.py` e `reports/official_v4_summary.json`.
+
+### 8.1 O que entrou na V4 (validado em ablação nas 4 estações) vs. o que foi descartado
+- **Aprovado (entrou na V4 Oficial):**
+  1. **24 novas features físicas (sem dados externos novos):** clima previsto ponderado pela **Potência Instalada (MW)** por subsistema e SIN + **cruzamento histórico Solar ↔ Eólica** (`<= data_ult_ons`, zero vazamento) + patamar estrutural de 60 dias. Foi o maior motor de ganho da rodada.
+  2. **Decaimento temporal (`half-life` escolhido apenas em `Val_Cal`):** dá mais peso aos meses recentes nos folds com mudança de regime (Verão/Outono/Primavera) e mantém peso uniforme nos períodos estáveis.
+  3. **Seleção de features Top-K por gain (escolhida apenas em `Val_Cal`):** reduz ruído quando há menos histórico (ex.: Verão, `K=35` no Solar e `K=55` na Eólica).
+  4. **Ensemble LightGBM + Regressão Logística calibrado por Platt Scaling em `Val_Cal`.**
+- **Descartado (removido por ablação):**
+  - **Limiar separado por horizonte (`D+1..2` vs `D+3..7`):** empate técnico exato (`16.495` vs `16.427` FP no Solar; `28.377` vs `28.402` FP na Eólica) → descartado por simplicidade.
+  - **Carga horária defasada** e **pesos artificiais de classe (`balanced`/subamostragem):** já descartados nas rodadas anteriores por piorarem PR-AUC/Brier.
+
+### 8.2 Placar Consolidado V4 — Média das 4 Estações (Walk-Forward, Corte Severo `>= 20%`)
+| Fonte | Etapa | PR-AUC Médio | Precisão @ Recall 70% | Precisão Oper. | Recall Oper. | FP Totais (4 est.) | Brier | MAE (MWh/dia) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **Solar** | Baseline Média 7d | 0,5988 | 55,7% | 57,0% | 72,4% | 49.684 | 0,2519 | 339,3 |
+| **Solar** | V3 Ensemble (+ECMWF) | 0,8021 | 74,0% | 75,6% | 64,9% | 20.236 | 0,1778 | 266,3 |
+| **Solar** | **V4 Oficial (Rodada 1)** | **0,8153 (+1,32 p.p.)** | **74,7%** | **77,9%** | 64,1% | **16.427 (-18,8% vs V3 / -66,9% vs 7d)** | **0,1773** | **261,1 (-23,0% vs 7d)** |
+| **Eólica** | Baseline Média 7d | 0,6248 | 55,9% | 57,9% | 70,2% | 74.454 | 0,1988 | 363,5 |
+| **Eólica** | V3 Ensemble (+ECMWF) | 0,7962 | 74,7% | 76,8% | 63,3% | 27.355 | 0,1478 | 276,3 |
+| **Eólica** | **V4 Oficial (Rodada 1)** | **0,8046 (+0,84 p.p.)** | **75,3%** | **77,0%** | **66,8% (+3,5 p.p.)** | 28.402 (-61,9% vs 7d) | **0,1443** | **274,7 (-24,4% vs 7d)** |
+
+### 8.3 Holdout Final (`08/08/2026` a `23/11/2026`) — V4 Oficial
+- **Solar (90 ativos):** PR-AUC **`0,8747`**, Precisão @ Recall 70% **`82,1%`**, Brier **`0,1708`**, MAE **`308,4 MWh/dia`**, Erro agregado `D+1` **`-12,0%`** (antes `-14,6%`).
+- **Eólica (180 ativos):** PR-AUC **`0,8884`**, Precisão @ Recall 70% **`86,3%`** *(taxa de alarme falso de apenas 13,7%!)*, Precisão oper. **`79,6%`** com Recall **`80,6%`**, `10.644` FP, Brier **`0,1276`**, MAE **`328,9 MWh/dia`**.
+- **Destaque de robustez sazonal:** no **Verão** (a estação mais difícil nas duas fontes), o Ensemble V4 subiu **+4,7 p.p.** de PR-AUC no Solar (`0,6658 → 0,7127`; LightGBM `+7,1 p.p.`) e **+2,2 p.p.** na Eólica (`0,7718 → 0,7940`; LightGBM `+3,2 p.p.`).
+
+### 8.4 Números-chave atualizados para o Pitch (5 minutos)
+- **Problema (ONS, Abr/2024–Nov/2026):** **85,3 TWh** cortados (**26,2 TWh** Solar + **59,1 TWh** Eólica); crescimento de **+280% (3,8×)** no Solar e **+177% (2,8×)** no total comparando Abr–Out/2024 vs. Abr–Out/2026.
+- **Resultado da IA (V4 Oficial):** **PR-AUC > 0,80** na média das 4 estações em Solar (`0,815`) e Eólica (`0,805`), alcançando **75% a 86% de precisão** nos alertas de cortes severos (reduzindo **62% a 67% dos falsos positivos** em relação ao baseline de 7 dias e cortando o erro de volume MWh em **~23%–24%**).
