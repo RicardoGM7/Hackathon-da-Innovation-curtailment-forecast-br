@@ -2,10 +2,11 @@ export function formatNumberPtBr(value: number, decimals = 0): string {
   if (!Number.isFinite(value)) {
     return '—';
   }
-  return new Intl.NumberFormat('pt-BR', {
+  const formatted = new Intl.NumberFormat('pt-BR', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);
+  return formatted.replace(/^-0(,0+)?$/, (_, frac?: string) => `0${frac ?? ''}`);
 }
 
 export function formatMwh(mwh: number): string {
@@ -59,16 +60,16 @@ export function formatCompactBrl(reais: number | null | undefined): string {
   if (reais <= 0) {
     return 'R$ 0';
   }
-  if (reais >= 1_000_000_000) {
+  if (reais >= 999_950_000) {
     return `R$ ${formatNumberPtBr(reais / 1_000_000_000, 1)}B`;
   }
-  if (reais >= 1_000_000) {
+  if (reais >= 999_500) {
     return `R$ ${formatNumberPtBr(reais / 1_000_000, 1)}M`;
   }
   if (reais >= 10_000) {
     return `R$ ${formatNumberPtBr(reais / 1_000, 0)} mil`;
   }
-  if (reais >= 1_000) {
+  if (reais >= 999.5) {
     return `R$ ${formatNumberPtBr(reais / 1_000, 1)} mil`;
   }
   return `R$ ${formatNumberPtBr(reais, 0)}`;

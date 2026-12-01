@@ -86,6 +86,20 @@ describe('constants/colors.ts', () => {
 describe('api/client.ts buildQueryString & fetch helpers', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('trims VITE_API_URL and falls back to localhost when whitespace-only', async () => {
+    vi.stubEnv('VITE_API_URL', '   ');
+    vi.resetModules();
+    const blankEnvClient = await import('../../api/client');
+    expect(blankEnvClient.API_BASE_URL).toBe('http://localhost:8000');
+
+    vi.stubEnv('VITE_API_URL', '  https://api.fullia.example/  ');
+    vi.resetModules();
+    const customEnvClient = await import('../../api/client');
+    expect(customEnvClient.API_BASE_URL).toBe('https://api.fullia.example');
   });
 
   it('serializes valid params and omits null/undefined/empty/NaN and non-positive preco_mwh', () => {
@@ -209,6 +223,8 @@ describe('utils/format.ts', () => {
     expect(formatNumberPtBr(4305)).toBe('4.305');
     expect(formatMwh(4305)).toBe('4.305 MWh');
     expect(formatGwhFromMwh(14800)).toBe('14,8 GWh');
+    expect(formatGwhFromMwh(-10)).toBe('0,0 GWh');
+    expect(formatNumberPtBr(-0.2, 0)).toBe('0');
     expect(formatPercent(0.957)).toBe('96%');
     expect(formatPercent(0.957, 1)).toBe('95,7%');
     expect(formatPercent(1.4)).toBe('100%');
@@ -226,9 +242,14 @@ describe('utils/format.ts', () => {
     expect(formatCompactBrl(Number.NaN)).toBe('informe o preço');
     expect(formatCompactBrl(0)).toBe('R$ 0');
     expect(formatCompactBrl(850)).toBe('R$ 850');
+    expect(formatCompactBrl(999.6)).toBe('R$ 1,0 mil');
     expect(formatCompactBrl(1500)).toBe('R$ 1,5 mil');
     expect(formatCompactBrl(775000)).toBe('R$ 775 mil');
+    expect(formatCompactBrl(999_400)).toBe('R$ 999 mil');
+    expect(formatCompactBrl(999_900)).toBe('R$ 1,0M');
     expect(formatCompactBrl(2_600_000)).toBe('R$ 2,6M');
+    expect(formatCompactBrl(999_940_000)).toBe('R$ 999,9M');
+    expect(formatCompactBrl(999_990_000)).toBe('R$ 1,0B');
     expect(formatCompactBrl(1_200_000_000)).toBe('R$ 1,2B');
   });
 });
@@ -288,6 +309,7 @@ describe('utils/filters.ts', () => {
     expect(normalizeFonte('Solar')).toBe('SOLAR');
     expect(normalizeSubsistema('Nordeste')).toBe('NE');
     expect(normalizeSubsistema('Sudeste/CO')).toBe('SE');
+    expect(normalizeSubsistema('SE/CO')).toBe('SE');
   });
 
   it('filters by fonte, regiao, and accent-insensitive search', () => {
@@ -330,6 +352,62 @@ describe('utils/filters.ts', () => {
       { code: 'NE', label: 'Nordeste' },
       { code: 'SE', label: 'Sudeste' },
       { code: 'S', label: 'Sul' },
+    ]);
+  });
+
+  it('sorts top riscos safely when risco_severo or mwh_previsto contain NaN or undefined', () => {
+    const makeAtivo = (
+      id: string,
+      nome: string,
+      risco: number[],
+      mwh: number[],
+    ): PortfolioAtivoItem => ({
+      ativo: {
+        id_ons: id,
+        nome,
+        fonte: 'SOLAR',
+        estado: 'MG',
+        subsistema: 'SE',
+        latitude: -15,
+        longitude: -45,
+        potencia_mw: 100,
+      },
+      risco_severo: risco,
+      mwh_previsto: mwh,
+      alerta: [false],
+    });
+
+    const mixedRisk = [
+      makeAtivo('A1', 'Usina A1', [0.2], [500]),
+      makeAtivo('A2', 'Usina A2', [Number.NaN], [900]),
+      makeAtivo('A3', 'Usina A3', [0.9], [100]),
+    ];
+    expect(sortTopRiscos(mixedRisk, 0).map((i) => i.ativo.id_ons)).toEqual([
+      'A3',
+      'A1',
+      'A2',
+    ]);
+
+    const zeroVsMissing = [
+      makeAtivo('Z1', 'Usina NaN', [Number.NaN], [Number.NaN]),
+      makeAtivo('Z2', 'Usina Zero', [0], [0]),
+      makeAtivo('Z3', 'Usina Undefined', [], []),
+    ];
+    expect(sortTopRiscos(zeroVsMissing, 0).map((i) => i.ativo.id_ons)).toEqual([
+      'Z2',
+      'Z1',
+      'Z3',
+    ]);
+
+    const tieBreakMwh = [
+      makeAtivo('M1', 'Usina M1', [0.5], [Number.NaN]),
+      makeAtivo('M2', 'Usina M2', [0.5], [250]),
+      makeAtivo('M3', 'Usina M3', [0.5], []),
+    ];
+    expect(sortTopRiscos(tieBreakMwh, 0).map((i) => i.ativo.id_ons)).toEqual([
+      'M2',
+      'M1',
+      'M3',
     ]);
   });
 });

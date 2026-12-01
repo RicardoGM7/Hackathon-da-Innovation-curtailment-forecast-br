@@ -45,7 +45,12 @@ export function normalizeFonte(fonte: string): string {
 export function normalizeSubsistema(subsistema: string): string {
   const token = normalizeToken(subsistema);
   if (token === 'NORDESTE' || token === 'NE') return 'NE';
-  if (token === 'SUDESTE' || token === 'SUDESTE/CO' || token === 'SE') {
+  if (
+    token === 'SUDESTE' ||
+    token === 'SUDESTE/CO' ||
+    token === 'SE/CO' ||
+    token === 'SE'
+  ) {
     return 'SE';
   }
   if (token === 'SUL' || token === 'S') return 'S';
@@ -56,6 +61,12 @@ export function normalizeSubsistema(subsistema: string): string {
 function clampHorizonIndex(horizonIndex: number): number {
   if (!Number.isFinite(horizonIndex)) return 0;
   return Math.min(6, Math.max(0, Math.trunc(horizonIndex)));
+}
+
+function sanitizeSortMetric(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : Number.NEGATIVE_INFINITY;
 }
 
 export function filterPortfolioAtivos(
@@ -106,11 +117,13 @@ export function sortTopRiscos(
 ): PortfolioAtivoItem[] {
   const h = clampHorizonIndex(horizonIndex);
   return [...ativos].sort((a, b) => {
-    const riskDiff = (b.risco_severo[h] ?? 0) - (a.risco_severo[h] ?? 0);
-    if (riskDiff !== 0) return riskDiff;
+    const riskA = sanitizeSortMetric(a.risco_severo[h]);
+    const riskB = sanitizeSortMetric(b.risco_severo[h]);
+    if (riskB !== riskA) return riskB > riskA ? 1 : -1;
 
-    const mwhDiff = (b.mwh_previsto[h] ?? 0) - (a.mwh_previsto[h] ?? 0);
-    if (mwhDiff !== 0) return mwhDiff;
+    const mwhA = sanitizeSortMetric(a.mwh_previsto[h]);
+    const mwhB = sanitizeSortMetric(b.mwh_previsto[h]);
+    if (mwhB !== mwhA) return mwhB > mwhA ? 1 : -1;
 
     return a.ativo.nome.localeCompare(b.ativo.nome, 'pt-BR');
   });

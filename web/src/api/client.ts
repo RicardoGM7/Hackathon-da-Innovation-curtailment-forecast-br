@@ -8,9 +8,9 @@ import type {
 } from './types';
 
 const rawApiUrl =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
-    ? String(import.meta.env.VITE_API_URL)
-    : 'http://localhost:8000';
+  (typeof import.meta !== 'undefined'
+    ? String(import.meta.env?.VITE_API_URL ?? '').trim()
+    : '') || 'http://localhost:8000';
 
 export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 
