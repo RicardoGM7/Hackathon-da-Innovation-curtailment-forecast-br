@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { usePrevisao } from '../api/hooks';
+import type {
+  CausasDistribuicao,
+  PortfolioAtivoItem,
+  PrevisaoDia,
+  PrevisaoResponse,
+} from '../api/types';
+import {
+  CAUSE_STYLES,
+  RISK_STYLES,
+  getCauseStyle,
+  getRiskStyle,
+  type CauseCode,
+  type CauseStyle,
+} from '../constants/colors';
+import { getMockShapDrivers } from '../mocks/drivers';
+import { formatShortDateBr, getWeekdayPtBr } from '../utils/dates';
+import { normalizeFonte } from '../utils/filters';
+import {
+  computeEstimatedLossReais,
+  formatCompactBrl,
+  formatMw,
+  formatMwh,
+  formatNumberPtBr,
+  formatPercent,
+} from '../utils/format';
+import { clampHorizonIndex } from '../utils/map';
+import { ShapDrivers } from './ShapDrivers';
+import { ApiErrorBanner } from './StatusStates';
+
+export { ShapDrivers } from './ShapDrivers';
+
+export interface PlantChartPoint {
+  horizonte: number;
+  label: string;
+  weekday: string;
+  dataAlvo: string;
+  mwhPrevisto: number;
+  riscoPct: number;
+  alerta: boolean;
+  isActiveDay: boolean;
+  observadoMwh: number | null;
+  houveCorte: boolean | null;
+}
+
+export interface CauseBreakdownItem {
+  code: CauseCode;
+  pct: number;
+  style: CauseStyle;
+}
+
+export interface CauseBreakdownResult {
+  hasData: boolean;
+  items: CauseBreakdownItem[];
+}
+
+export interface PlantDetailProps {
+  selectedIdOns: string | null;
+  selectedDate: string | null;
+  debouncedPrice: number | null;
+  priceMwh?: number | null;
+  horizonIndex: number;
+  onClose: () => void;
+  onFocusPriceInput?: () => void;
+  fallbackAtivo?: PortfolioAtivoItem | null;
+  prefersReducedMotion?: boolean;
+  className?: string;
+}
+
+const CAUSE_CODES: readonly CauseCode[] = ['ENE', 'CNF', 'REL'];
+
+export function resolveSelectedDia(
+  dias: readonly PrevisaoDia[],
+  horizonIndex: number,
+): PrevisaoDia | null {
+  if (!Array.isArray(dias) || dias.length === 0) {
+    return null;
+  }
+  const safeHorizon = clampHorizonIndex(horizonIndex);
+  return dias.find((d) => d.horizonte === safeHorizon + 1) ?? null;
+}
+
+export function buildChartData(
+  dias: readonly PrevisaoDia[],
+  horizonIndex: number,
+): PlantChartPoint[] {
+  if (!Array.isArray(dias) || dias.length === 0) {
+    return [];
+  }
+  const safeHorizon = clampHorizonIndex(horizonIndex);
+  return [...dias]
+    .sort((a, b) => a.horizonte - b.horizonte)
+    .map((dia) => {
+      const mwhPrevisto =
+        typeof dia.mwh_previsto === 'number' && Number.isFinite(dia.mwh_previsto)
+          ? Math.max(0, dia.mwh_previsto)
+          : 0;
+      const probSevero =
+        typeof dia.prob_corte_severo === 'number' &&
+        Number.isFinite(dia.prob_corte_severo)
+          ? Math.min(1, Math.max(0, dia.prob_corte_severo))
+          : 0;
+      const observadoMwh =
+        dia.observado !== null &&
+        typeof dia.observado === 'object' &&
+        typeof dia.observado.mwh === 'number' &&
+        Number.isFinite(dia.observado.mwh)
+          ? Math.max(0, dia.observado.mwh)
+          : null;
+
+      return {
+        horizonte: dia.horizonte,
+        label: `D+${dia.horizonte}`,
+        weekday: getWeekdayPtBr(dia.data_alvo),
+        dataAlvo: dia.data_alvo,
+        mwhPrevisto,
+        riscoPct: Math.round(probSevero * 100),
+        alerta: dia.alerta === true,
+        isActiveDay: dia.horizonte === safeHorizon + 1,
+        observadoMwh,
+        houveCorte: dia.observado?.houve_corte ?? null,
+      };
+    });
+}
+
+export function computeCauseBreakdown(
+  causas: CausasDistribuicao | null | undefined,
+): CauseBreakdownResult {
+  const sanitized = CAUSE_CODES.map((code) => {
+    const raw = causas?.[code];
+    const value = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0;
+    return { code, value };
+  });
+
+  const sum = sanitized.reduce((acc, item) => acc + item.value, 0);
+  if (sum <= 0) {
+    return {
+      hasData: false,
+      items: CAUSE_CODES.map((code) => ({
+        code,
+        pct: 0,
+        style: CAUSE_STYLES[code],
+      })),
+    };
+  }
+
+  // Largest-remainder rounding guarantees displayed integer percentages sum to 100
+  const exactItems = sanitized.map((item, idx) => {
+    const exact = (item.value / sum) * 100;
+    const floored = Math.floor(exact);
+    return {
+      code: item.code,
+      idx,
+      floored,
+      remainder: exact - floored,
+    };
+  });
+
+  let remaining = 100 - exactItems.reduce((acc, item) => acc + item.floored, 0);
+  const byRemainder = [...exactItems].sort((a, b) => {
+    if (b.remainder !== a.remainder) {
+      return b.remainder - a.remainder;
+    }
+    return a.idx - b.idx;
+  });
+
+  const bonus = new Map<CauseCode, number>();
+  for (const item of byRemainder) {
+    if (remaining <= 0) break;
+    bonus.set(item.code, 1);
+    remaining -= 1;
+  }
+
+  return {
+    hasData: true,
+    items: exactItems.map((item) => ({
+      code: item.code,
+      pct: item.floored + (bonus.get(item.code) ?? 0),
+      style: CAUSE_STYLES[item.code],
+    })),
+  };
+}
+
+function formatFonteDisplay(fonte: string): {
+  label: string;
+  badgeClass: string;
+} {
+  const norm = normalizeFonte(fonte);
+  if (norm === 'SOLAR') {
+    return {
+      label: 'Solar',
+      badgeClass: 'border-amber-400/40 bg-amber-400/15 text-amber-200',
+    };
+  }
+  if (norm === 'EOLICA') {
+    return {
+      label: 'Eólica',
+      badgeClass: 'border-cyan-400/40 bg-cyan-400/15 text-cyan-200',
+    };
+  }
+  return {
+    label: fonte,
+    badgeClass: 'border-slate-400/30 bg-slate-800/70 text-slate-200',
+  };
+}
+
+export interface TooltipPayloadEntry {
+  payload?: PlantChartPoint;
+}
+
+export interface PlantChartTooltipProps {
+  active?: boolean;
+  payload?: TooltipPayloadEntry[];
+  showObservado: boolean;
+}
+
+export function PlantChartTooltip({
+  active,
+  payload,
+  showObservado,
+}: PlantChartTooltipProps) {
+  const point = payload?.[0]?.payload;
+  if (!active || !point) {
+    return null;
+  }
+
+  const dateBr = formatShortDateBr(point.dataAlvo);
+  const dateLabel = [point.weekday, dateBr].filter(Boolean).join(' · ');
+
+  return (
+    <div className="glass-card rounded-xl px-3 py-2 text-[11px] shadow-xl space-y-1">
+      <p className="font-semibold text-slate-100">
+        {point.label}
+        {dateLabel ? ` (${dateLabel})` : ''}
+      </p>
+      <p className="text-slate-200 tabular-nums">
+        Previsto: <span className="font-semibold">{formatMwh(point.mwhPrevisto)}</span>
+      </p>
+      <p className="text-amber-300 tabular-nums">
+        Risco severo: <span className="font-semibold">{point.riscoPct}%</span>
+        {point.alerta ? ' · Alerta' : ''}
+      </p>
+      {showObservado && (
+        <p className="text-cyan-300 tabular-nums">
+          Observado:{' '}
+          <span className="font-semibold">
+            {point.observadoMwh !== null && Number.isFinite(point.observadoMwh)
+              ? formatMwh(point.observadoMwh)
+              : 'Sem dado'}
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PlantDetailSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Carregando detalhes da usina"
+      className="space-y-3 animate-pulse"
+    >
+      <div className="grid grid-cols-3 gap-2">
+        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
+        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
+        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
+      </div>
+      <div className="h-[250px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
+      <div className="h-[74px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
+      <div className="h-[118px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
+    </div>
+  );
+}
+
+export function PlantDetail({
+  selectedIdOns,
+  selectedDate,
+  debouncedPrice,
+  priceMwh,
+  horizonIndex,
+  onClose,
+  onFocusPriceInput,
+  fallbackAtivo,
+  prefersReducedMotion = false,
+  className = '',
+}: PlantDetailProps) {
+  const [showObservado, setShowObservado] = useState(false);
+  const [prevIdOns, setPrevIdOns] = useState(selectedIdOns);
+  if (prevIdOns !== selectedIdOns) {
+    setPrevIdOns(selectedIdOns);
+    setShowObservado(false);
+  }
+
+  const previsaoQuery = usePrevisao(selectedIdOns, {
+    data_emissao: selectedDate ?? undefined,
+    preco_mwh: debouncedPrice,
+  });
+
+  const retainedKey = selectedIdOns
+    ? `${selectedIdOns}::${selectedDate ?? ''}`
+    : null;
+  const [retainedPrevisao, setRetainedPrevisao] = useState<{
+    key: string;
+    data: PrevisaoResponse;
+  } | null>(null);
+
+  useEffect(() => {
+    if (
+      retainedKey &&
+      previsaoQuery.data &&
+      !previsaoQuery.isPlaceholderData
+    ) {
+      setRetainedPrevisao({ key: retainedKey, data: previsaoQuery.data });
+    }
+  }, [retainedKey, previsaoQuery.data, previsaoQuery.isPlaceholderData]);
+
+  const matchedRetained =
+    retainedKey && retainedPrevisao?.key === retainedKey
+      ? retainedPrevisao.data
+      : null;
+  const effectiveData = previsaoQuery.data ?? matchedRetained;
+
+  const safeHorizon = clampHorizonIndex(horizonIndex);
+
+  const chartData = useMemo(
+    () => (effectiveData ? buildChartData(effectiveData.dias, safeHorizon) : []),
+    [effectiveData, safeHorizon],
+  );
+
+  if (!selectedIdOns) {
+    return null;
+  }
+
+  const displayAtivo = effectiveData?.ativo ?? fallbackAtivo?.ativo ?? null;
+  const plantTitle = displayAtivo?.nome ?? selectedIdOns;
+  const fonteDisplay = displayAtivo ? formatFonteDisplay(displayAtivo.fonte) : null;
+
+  const selectedDia = effectiveData
+    ? resolveSelectedDia(effectiveData.dias, safeHorizon)
+    : null;
+
+  const rawPrice = priceMwh !== undefined ? priceMwh : debouncedPrice;
+  const effectivePrice =
+    typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice > 0
+      ? rawPrice
+      : null;
+  const priceInSync =
+    Boolean(previsaoQuery.data) &&
+    !previsaoQuery.isPlaceholderData &&
+    (priceMwh === undefined || priceMwh === debouncedPrice);
+
+  const formattedPrice =
+    effectivePrice !== null
+      ? formatNumberPtBr(
+          effectivePrice,
+          Number.isInteger(effectivePrice) ? 0 : 2,
+        )
+      : null;
+
+  const lossReais =
+    effectivePrice !== null && selectedDia
+      ? priceInSync &&
+        selectedDia.perda_estimada_reais !== null &&
+        Number.isFinite(selectedDia.perda_estimada_reais)
+        ? selectedDia.perda_estimada_reais
+        : computeEstimatedLossReais(selectedDia.mwh_previsto, effectivePrice)
+      : null;
+
+  const riskValue = selectedDia?.prob_corte_severo ?? 0;
+  const riskStyle = getRiskStyle(riskValue);
+
+  const causeBreakdown = computeCauseBreakdown(selectedDia?.causas);
+  const trimmedCause = selectedDia?.causa_provavel?.trim() ?? '';
+  const predominantCause = trimmedCause ? getCauseStyle(trimmedCause) : null;
+
+  const observedCount = chartData.filter(
+    (point) => point.observadoMwh !== null,
+  ).length;
+
+  const shapDrivers = selectedDia
+    ? getMockShapDrivers({
+        idOns: displayAtivo?.id_ons ?? selectedIdOns,
+        fonte: displayAtivo?.fonte ?? 'SOLAR',
+        subsistema: displayAtivo?.subsistema ?? 'NE',
+        horizonte: selectedDia.horizonte,
+        probCorteSevero: selectedDia.prob_corte_severo,
+        dataAlvo: selectedDia.data_alvo,
+      })
+    : [];
+
+  return (
+    <aside
+      aria-label={`Resumo da usina ${plantTitle}`}
+      className={`glass-card flex flex-col rounded-2xl p-3.5 sm:p-4 space-y-3.5 ${className}`}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 space-y-1.5">
+          <h2 className="text-base font-semibold leading-snug text-slate-50">
+            {plantTitle}
+          </h2>
+          {displayAtivo && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
+              {fonteDisplay && (
+                <span
+                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${fonteDisplay.badgeClass}`}
+                >
+                  {fonteDisplay.label}
+                </span>
+              )}
+              <span aria-hidden="true" className="text-slate-500">
+                ·
+              </span>
+              <span className="font-medium text-slate-200">
+                {displayAtivo.estado}
+              </span>
+              <span aria-hidden="true" className="text-slate-500">
+                ·
+              </span>
+              <span className="tabular-nums text-slate-300">
+                {formatMw(displayAtivo.potencia_mw)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar detalhes da usina"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-400/20 bg-slate-900/60 text-slate-300 transition hover:border-cyan-400/40 hover:text-white focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Loading State */}
+      {!effectiveData && previsaoQuery.isPending && <PlantDetailSkeleton />}
+
+      {/* Error State */}
+      {previsaoQuery.isError && !previsaoQuery.isPending && (
+        <ApiErrorBanner
+          message={
+            previsaoQuery.error instanceof Error
+              ? previsaoQuery.error.message
+              : 'Erro inesperado ao carregar a previsão da usina.'
+          }
+          onRetry={() => void previsaoQuery.refetch()}
+        />
+      )}
+
+      {/* Loaded Content */}
+      {effectiveData && (
+        <div className="space-y-3.5">
+          {/* 3 Metric Cards */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div
+              className={`rounded-xl border px-2 py-2.5 flex flex-col justify-center ${
+                selectedDia
+                  ? `${riskStyle.bgClass} ${riskStyle.borderClass}`
+                  : 'border-slate-400/15 bg-slate-950/50'
+              }`}
+              style={
+                selectedDia
+                  ? {
+                      backgroundColor: `rgba(${riskStyle.rgb.join(', ')}, 0.15)`,
+                      borderColor: `rgba(${riskStyle.rgb.join(', ')}, 0.45)`,
+                    }
+                  : undefined
+              }
+            >
+              <p
+                className={`text-base sm:text-lg font-bold tabular-nums ${
+                  selectedDia ? riskStyle.textClass : 'text-slate-300'
+                }`}
+                style={selectedDia ? { color: riskStyle.hex } : undefined}
+              >
+                {selectedDia ? formatPercent(selectedDia.prob_corte_severo) : '—'}
+              </p>
+              <p className="text-[11px] font-medium text-slate-200">
+                Risco D+{safeHorizon + 1}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-400/15 bg-slate-950/50 px-2 py-2.5 flex flex-col justify-center">
+              <p className="text-sm sm:text-base font-bold tabular-nums text-slate-50">
+                {selectedDia ? formatMwh(selectedDia.mwh_previsto) : '—'}
+              </p>
+              <p className="text-[11px] text-slate-400">Volume (MWh)</p>
+            </div>
+
+            <div className="rounded-xl border border-slate-400/15 bg-slate-950/50 px-2 py-2 flex flex-col justify-center">
+              {effectivePrice !== null ? (
+                <>
+                  <p
+                    className={`text-sm sm:text-base font-bold tabular-nums truncate ${
+                      lossReais !== null ? 'text-cyan-300' : 'text-slate-300'
+                    }`}
+                  >
+                    {lossReais !== null ? formatCompactBrl(lossReais) : '—'}
+                  </p>
+                  <p className="text-[10px] font-medium text-slate-300">
+                    Impacto (estimativa)
+                  </p>
+                  <p className="text-[10px] text-slate-400 truncate tabular-nums">
+                    Estimativa · R$ {formattedPrice}/MWh
+                  </p>
+                </>
+              ) : (
+                <>
+                  {onFocusPriceInput ? (
+                    <button
+                      type="button"
+                      onClick={onFocusPriceInput}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-1 text-xs font-semibold text-amber-300 underline decoration-amber-300/60 underline-offset-2 transition hover:text-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+                    >
+                      informe o preço
+                    </button>
+                  ) : (
+                    <p className="text-xs font-semibold text-amber-300">
+                      informe o preço
+                    </p>
+                  )}
+                  <p className="text-[10px] text-slate-400">
+                    Impacto (estimativa)
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 7-Day Forecast Recharts Section */}
+          <section
+            aria-label="Gráfico Previsão 7 Dias"
+            className="rounded-xl border border-slate-400/15 bg-slate-950/45 p-3 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-100">
+                Previsão 7 Dias (D+1 a D+7)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowObservado((prev) => !prev)}
+                aria-pressed={showObservado}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 ${
+                  showObservado
+                    ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-200'
+                    : 'border-slate-400/20 bg-slate-900/60 text-slate-300 hover:border-slate-400/40 hover:text-white'
+                }`}
+              >
+                <span>Mostrar observado</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-sm bg-slate-500"
+                  aria-hidden="true"
+                />
+                MWh previsto
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-2 w-2 rounded-sm ${RISK_STYLES.high.barBgClass}`}
+                  aria-hidden="true"
+                />
+                Alerta (≥ 70%)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={`h-2 w-2 rounded-full ${RISK_STYLES.medium.barBgClass}`}
+                  aria-hidden="true"
+                />
+                Risco %
+              </span>
+              {showObservado && (
+                <span className="inline-flex items-center gap-1.5 text-cyan-300">
+                  <span
+                    className="h-2 w-2 rounded-full bg-cyan-400"
+                    aria-hidden="true"
+                  />
+                  Observado (MWh)
+                </span>
+              )}
+            </div>
+
+            {chartData.length > 0 ? (
+              <div className="h-[210px] w-full">
+                <ResponsiveContainer
+                  width="100%"
+                  height={210}
+                  initialDimension={{ width: 320, height: 210 }}
+                >
+                  <ComposedChart
+                    data={chartData}
+                    margin={{ top: 8, right: 4, left: -4, bottom: 0 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="rgba(148, 163, 184, 0.14)"
+                      vertical={false}
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#94A3B8', fontSize: 11 }}
+                      axisLine={{ stroke: 'rgba(148, 163, 184, 0.2)' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      yAxisId="mwh"
+                      orientation="left"
+                      width={50}
+                      tick={{ fill: '#94A3B8', fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v: number) =>
+                        Math.abs(v) >= 100_000
+                          ? `${formatNumberPtBr(v / 1000, 0)}k`
+                          : formatNumberPtBr(v)
+                      }
+                    />
+                    <YAxis
+                      yAxisId="risk"
+                      orientation="right"
+                      domain={[0, 100]}
+                      width={36}
+                      tick={{ fill: '#FBBF24', fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v: number) => `${v}%`}
+                    />
+                    <ReferenceLine
+                      yAxisId="risk"
+                      y={70}
+                      stroke={RISK_STYLES.high.hex}
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.55}
+                    />
+                    <Tooltip
+                      content={
+                        <PlantChartTooltip showObservado={showObservado} />
+                      }
+                    />
+                    <Bar
+                      yAxisId="mwh"
+                      dataKey="mwhPrevisto"
+                      name="MWh previsto"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={28}
+                      isAnimationActive={!prefersReducedMotion}
+                    >
+                      {chartData.map((entry) => (
+                        <Cell
+                          key={`bar-${entry.horizonte}`}
+                          fill={entry.alerta ? RISK_STYLES.high.hex : '#475569'}
+                          fillOpacity={entry.isActiveDay ? 1 : 0.72}
+                          stroke={entry.isActiveDay ? '#22D3EE' : 'none'}
+                          strokeWidth={entry.isActiveDay ? 2 : 0}
+                        />
+                      ))}
+                    </Bar>
+                    <Line
+                      yAxisId="risk"
+                      type="monotone"
+                      dataKey="riscoPct"
+                      name="Risco %"
+                      stroke={RISK_STYLES.medium.hex}
+                      strokeWidth={2}
+                      dot={{ r: 2.5, fill: RISK_STYLES.medium.hex }}
+                      activeDot={{ r: 4.5 }}
+                      isAnimationActive={!prefersReducedMotion}
+                    />
+                    {showObservado && (
+                      <Line
+                        yAxisId="mwh"
+                        type="monotone"
+                        dataKey="observadoMwh"
+                        name="Observado (MWh)"
+                        stroke="#22D3EE"
+                        strokeWidth={2.5}
+                        dot={{
+                          r: 3.5,
+                          fill: '#22D3EE',
+                          stroke: '#050C1A',
+                          strokeWidth: 1.5,
+                        }}
+                        activeDot={{ r: 5 }}
+                        connectNulls={false}
+                        isAnimationActive={!prefersReducedMotion}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="py-6 text-center text-xs text-slate-400">
+                Sem dados de previsão disponíveis para esta emissão.
+              </p>
+            )}
+
+            {showObservado && chartData.length > 0 && observedCount === 0 && (
+              <p role="status" className="text-[11px] text-amber-200/90">
+                Sem dados observados disponíveis para esta emissão.
+              </p>
+            )}
+            {showObservado &&
+              observedCount > 0 &&
+              observedCount < chartData.length && (
+                <p role="status" className="text-[11px] text-slate-400">
+                  Observado exibido apenas para os dias já realizados.
+                </p>
+              )}
+          </section>
+
+          {/* Causa Provável */}
+          <section
+            aria-label="Causa provável do corte"
+            className="rounded-xl border border-slate-400/15 bg-slate-950/45 p-3 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-100">
+                Causa provável
+              </h3>
+              {predominantCause && (
+                <span
+                  className={`rounded-full border border-slate-400/20 bg-slate-900/70 px-2 py-0.5 text-[10px] font-semibold ${predominantCause.textClass}`}
+                >
+                  Predominante: {predominantCause.code}
+                </span>
+              )}
+            </div>
+
+            {causeBreakdown.hasData ? (
+              <>
+                <div
+                  role="img"
+                  aria-label={`Distribuição de causas: ${causeBreakdown.items
+                    .map((item) => `${item.code} ${item.pct}%`)
+                    .join(', ')}`}
+                  className="flex h-6 w-full overflow-hidden rounded-lg bg-slate-900/80"
+                >
+                  {causeBreakdown.items
+                    .filter((item) => item.pct > 0)
+                    .map((item) => (
+                      <div
+                        key={item.code}
+                        style={{ width: `${item.pct}%` }}
+                        className={`flex items-center justify-center px-1 text-[11px] font-bold tabular-nums transition-all ${item.style.bgClass} ${item.style.onBarTextClass}`}
+                      >
+                        {item.pct >= 18
+                          ? `${item.code} ${item.pct}%`
+                          : item.pct >= 12
+                            ? `${item.pct}%`
+                            : null}
+                      </div>
+                    ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  {causeBreakdown.items.map((item) => (
+                    <div
+                      key={item.code}
+                      className="flex items-center gap-1.5 min-w-0"
+                    >
+                      <span
+                        className={`h-2.5 w-2.5 shrink-0 rounded-sm ${item.style.bgClass}`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-slate-300">
+                        <strong className={item.style.textClass}>
+                          {item.code}
+                        </strong>{' '}
+                        <span className="tabular-nums">{item.pct}%</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-slate-400">
+                Distribuição detalhada de causas indisponível para este dia.
+              </p>
+            )}
+          </section>
+
+          {/* SHAP Drivers ("Ilustrativo") */}
+          <ShapDrivers drivers={shapDrivers} />
+        </div>
+      )}
+    </aside>
+  );
+}

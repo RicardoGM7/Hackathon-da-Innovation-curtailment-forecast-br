@@ -1,0 +1,20 @@
+{
+  "name": "fullia-energy-e2e-suite",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone opaque-box Playwright E2E suite and R1-contract mock API server for FullIA Energy",
+  "scripts": {
+    "start:mock": "node mock-api/mock-api.mjs",
+    "test:mock": "node --test mock-api/mock-api.test.mjs",
+    "dry-check": "node helpers/dry-harness.mjs",
+    "test": "playwright test",
+    "test:tier1": "playwright test tests/tier1-features.spec.mjs",
+    "test:tier2": "playwright test tests/tier2-boundaries.spec.mjs",
+    "test:tier3": "playwright test tests/tier3-combinations.spec.mjs",
+    "test:tier4": "playwright test tests/tier4-scenarios.spec.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}
