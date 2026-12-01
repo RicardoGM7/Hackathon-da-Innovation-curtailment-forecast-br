@@ -357,7 +357,13 @@ export function App() {
         <div className="relative flex-1 min-h-0 flex flex-col gap-2">
           <div className="shrink-0 z-20">{controlsSection}</div>
 
-          <main className="relative flex-1 min-h-0">
+          <main
+            className={`relative ${
+              sheetState === 'expanded'
+                ? 'h-[156px] md:h-[220px] shrink-0'
+                : 'flex-1 min-h-0'
+            }`}
+          >
             <BrazilMap
               ativos={filteredAtivos}
               horizonIndex={safeHorizon}
@@ -370,18 +376,20 @@ export function App() {
               onClearFilters={handleResetFilters}
             />
 
-            <div className="pointer-events-none absolute bottom-[172px] md:bottom-[212px] left-1/2 z-20 flex w-full max-w-[calc(100%-1rem)] -translate-x-1/2 justify-center">
-              <div className="pointer-events-auto max-w-full">
-                <TimelineBar
-                  horizonIndex={safeHorizon}
-                  onSelectHorizon={handleSelectHorizon}
-                  isPlaying={isPlaying}
-                  onTogglePlay={handleTogglePlay}
-                  prefersReducedMotion={prefersReducedMotion}
-                  dataEmissao={effectiveDate}
-                />
+            {sheetState === 'peek' && (
+              <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex w-full max-w-[calc(100%-1rem)] -translate-x-1/2 justify-center">
+                <div className="pointer-events-auto max-w-full">
+                  <TimelineBar
+                    horizonIndex={safeHorizon}
+                    onSelectHorizon={handleSelectHorizon}
+                    isPlaying={isPlaying}
+                    onTogglePlay={handleTogglePlay}
+                    prefersReducedMotion={prefersReducedMotion}
+                    dataEmissao={effectiveDate}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </main>
 
           <BottomSheet

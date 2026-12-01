@@ -382,13 +382,13 @@ export function BrazilMap({
             className="h-full w-full"
           />
 
-          {/* Reset Brazil camera button (positioned cleanly below NavigationControl) */}
+          {/* Reset Brazil camera button (top-left, opposite NavigationControl) */}
           <button
             type="button"
             onClick={handleResetView}
             aria-label="Centralizar mapa no Brasil"
             title="Centralizar mapa no Brasil"
-            className="glass-pill absolute right-2.5 top-[160px] z-10 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-200 shadow-lg transition hover:border-cyan-400/50 hover:text-cyan-200"
+            className="glass-pill absolute left-2.5 top-2.5 z-10 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-200 shadow-lg transition hover:border-cyan-400/50 hover:text-cyan-200"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -447,7 +447,7 @@ export function BrazilMap({
       {isLoading && <MapLoadingOverlay />}
 
       {!isLoading && ativos.length === 0 && !webglError && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 z-10 hidden lg:flex items-center justify-center">
           <EmptyFilterState
             hasActiveFilters={hasActiveFilters}
             onClearFilters={onClearFilters ?? (() => undefined)}

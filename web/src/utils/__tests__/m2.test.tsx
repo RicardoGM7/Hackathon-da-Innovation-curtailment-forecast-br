@@ -833,7 +833,7 @@ describe('M2 Components SSR markup', () => {
       <ApiErrorBanner message="Falha 503" onRetry={() => undefined} />,
     );
     expect(errHtml).toContain('Falha 503');
-    expect(errHtml).toContain('Tentar novamente');
+    expect(errHtml).toContain('Tentar de novo');
 
     const emptyHtml = renderToStaticMarkup(
       <EmptyFilterState hasActiveFilters={true} onClearFilters={() => undefined} />,
@@ -1031,7 +1031,7 @@ describe('M2 Iteration 2 Remediation Verification', () => {
         onOpenInfo={() => undefined}
       />,
     );
-    expect(html).toContain('pl-3 pr-12');
+    expect(html).toContain('focus-within:border-cyan-400/60');
     expect(html).not.toContain('pr-9');
     expect(html).toContain('disabled=""');
     expect(html).toContain('aria-disabled="true"');
@@ -1062,7 +1062,7 @@ describe('M2 Iteration 2 Remediation Verification', () => {
         precoMwh={null}
       />,
     );
-    expect(mapHtml).toContain('top-[160px]');
+    expect(mapHtml).toContain('left-2.5 top-2.5');
     expect(mapHtml).toContain('min-h-[44px] min-w-[44px]');
   });
 

@@ -475,11 +475,20 @@ export function PlantDetail({
                   ? `${riskStyle.bgClass} ${riskStyle.borderClass}`
                   : 'border-slate-400/15 bg-slate-950/50'
               }`}
+              style={
+                selectedDia
+                  ? {
+                      backgroundColor: `rgba(${riskStyle.rgb.join(', ')}, 0.15)`,
+                      borderColor: `rgba(${riskStyle.rgb.join(', ')}, 0.45)`,
+                    }
+                  : undefined
+              }
             >
               <p
                 className={`text-base sm:text-lg font-bold tabular-nums ${
                   selectedDia ? riskStyle.textClass : 'text-slate-300'
                 }`}
+                style={selectedDia ? { color: riskStyle.hex } : undefined}
               >
                 {selectedDia ? formatPercent(selectedDia.prob_corte_severo) : '—'}
               </p>

@@ -120,8 +120,10 @@ test.describe('Tier 1 — Core Features (FA01–FA15, 78 tests)', () => {
       const ctrl = getEmissionDateControl(page);
       const tag = await ctrl.evaluate((el) => el.tagName.toLowerCase());
       if (tag === 'select') {
-        const optionTexts = await ctrl.locator('option').allTextContents();
-        const joined = optionTexts.join(' ');
+        const optionValues = await ctrl
+          .locator('option')
+          .evaluateAll((opts) => opts.map((o) => `${o.value} ${o.textContent || ''}`));
+        const joined = optionValues.join(' ');
         expect(joined).toContain('2026-11-18');
         expect(joined).toContain('2026-11-20');
         expect(joined).toContain('2026-11-23');

@@ -71,7 +71,7 @@ export function ApiErrorBanner({ message, onRetry }: ApiErrorBannerProps) {
         className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-red-300/40 bg-red-500/20 px-4 text-xs font-semibold text-red-100 transition hover:bg-red-500/35"
       >
         <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        <span>Tentar novamente</span>
+        <span>Tentar de novo</span>
       </button>
     </div>
   );

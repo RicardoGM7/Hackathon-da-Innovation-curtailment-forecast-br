@@ -108,7 +108,7 @@ export function getKpiStrip(page) {
     .filter({ hasText: /Alertas/i })
     .filter({ hasText: /GWh/i })
     .filter({ hasNotText: /Top Riscos/i })
-    .filter({ hasNotText: /D\+3/i })
+    .filter({ hasNotText: /D\+1[\s\S]*D\+7/i })
     .last();
 }
 

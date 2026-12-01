@@ -1255,7 +1255,7 @@ describe('M3 PlantDetail component', () => {
     );
     const retryBtn = container
       .querySelectorAll('button')
-      .find((b) => b.textContent.includes('Tentar novamente'));
+      .find((b) => b.textContent.includes('Tentar de novo'));
     expect(retryBtn).toBeDefined();
 
     // Retry triggers 2nd fetch and resolves data
@@ -1645,7 +1645,7 @@ describe('M3 PlantDetail component', () => {
       );
       await new Promise((r) => setTimeout(r, 25));
     });
-    expect(container.textContent).toContain('Tentar novamente');
+    expect(container.textContent).toContain('Tentar de novo');
     expect(container.textContent).toContain('R$ 861 mil');
 
     // 3. Date change (2026-09-18) MUST show skeleton (not stale 2026-09-19 data)

@@ -25,7 +25,7 @@ export function TimelineBar({
 }: TimelineBarProps) {
   const activeIndex = clampHorizonIndex(horizonIndex);
   const playLabel = prefersReducedMotion
-    ? 'Reprodução automática desativada (movimento reduzido)'
+    ? 'Reproduzir linha do tempo (desativado por movimento reduzido)'
     : isPlaying
       ? 'Pausar linha do tempo'
       : 'Reproduzir linha do tempo';

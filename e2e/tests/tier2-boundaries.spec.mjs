@@ -100,7 +100,13 @@ test.describe('Tier 2 — Boundary & Corner Cases (FA01–FA15, 82 tests)', () =
       await page.setViewportSize({ width: 1440, height: 900 });
       await gotoApp(page);
       await waitForAppReady(page);
-      await expect(getEmissionDateControl(page)).toContainText('2026-11-23');
+      const ctrl = getEmissionDateControl(page);
+      const tag = await ctrl.evaluate((el) => el.tagName.toLowerCase());
+      if (tag === 'select') {
+        await expect(ctrl).toHaveValue('2026-11-23');
+      } else {
+        await expect(ctrl).toContainText(/2026-11-23|23\/11\/2026/);
+      }
     });
 
     test('FA02-B02: unsorted datas[] where ultima is not last index selects datas.ultima', async ({ page }) => {
@@ -221,7 +227,7 @@ test.describe('Tier 2 — Boundary & Corner Cases (FA01–FA15, 82 tests)', () =
       await expect(getPriceInput(page)).toHaveValue('');
       await expect(page.getByText(/informe o pre[cç]o/i).first()).toBeVisible();
       await openPlantFromList(page, /Conj\. Arinos 2/i);
-      await expect(page.getByText(/informe o pre[cç]o/i).nth(1).or(page.getByText(/informe o pre[cç]o/i).first())).toBeVisible();
+      await expect(page.getByText(/informe o pre[cç]o/i).nth(1)).toBeVisible();
     });
 
     test('FA04-B02: price "0" keeps "informe o preço" and never shows valid R$ 0', async ({ page }) => {
@@ -628,7 +634,10 @@ test.describe('Tier 2 — Boundary & Corner Cases (FA01–FA15, 82 tests)', () =
       await gotoApp(page);
       await waitForAppReady(page);
       const before = await getPlantListRow(page, /Conj\. Arinos 2/i).textContent();
-      await getPlayButton(page).click().catch(() => {});
+      const playBtn = getPlayButton(page);
+      if (await playBtn.isEnabled()) {
+        await playBtn.click({ timeout: 1500 }).catch(() => {});
+      }
       await page.waitForTimeout(2600);
       const after = await getPlantListRow(page, /Conj\. Arinos 2/i).textContent();
       expect(after).toBe(before);

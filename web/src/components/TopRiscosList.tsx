@@ -148,6 +148,11 @@ export function TopRiscosList({
                   </div>
                   <span
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${riskStyle.bgClass} ${riskStyle.borderClass} ${riskStyle.textClass}`}
+                    style={{
+                      color: riskStyle.hex,
+                      backgroundColor: `rgba(${riskStyle.rgb.join(', ')}, 0.15)`,
+                      borderColor: `rgba(${riskStyle.rgb.join(', ')}, 0.45)`,
+                    }}
                   >
                     {riskPct}
                   </span>
@@ -159,7 +164,10 @@ export function TopRiscosList({
                 >
                   <div
                     className={`h-full rounded-full transition-all ${riskStyle.barBgClass}`}
-                    style={{ width: `${barPct}%` }}
+                    style={{
+                      width: `${barPct}%`,
+                      backgroundColor: riskStyle.hex,
+                    }}
                   />
                 </div>
               </button>

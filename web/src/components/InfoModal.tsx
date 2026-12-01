@@ -26,12 +26,9 @@ export function AttributionFooter({
       {health?.aviso && (
         <p className="text-slate-300/90">{health.aviso}</p>
       )}
+      <p className="font-medium text-slate-300">Dados: ONS (CC BY 4.0)</p>
       <p>
-        <span className="font-medium text-slate-300">Dados: ONS (CC BY 4.0)</span>
-        {' · '}
-        <span>
-          Apoio ao planejamento; não interfere na operação do sistema elétrico.
-        </span>
+        Apoio ao planejamento; não interfere na operação do sistema elétrico.
       </p>
     </footer>
   );

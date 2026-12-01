@@ -112,10 +112,10 @@ export function BottomSheet({
           ? { transform: `translateY(${dragOffsetPx}px)` }
           : undefined
       }
-      className={`glass-sheet fixed inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl shadow-[0_-14px_40px_rgba(2,6,23,0.75)] md:mx-auto md:max-w-3xl md:border-x md:border-slate-400/20 ${
+      className={`glass-sheet relative z-20 flex w-full flex-col rounded-t-3xl shadow-[0_-14px_40px_rgba(2,6,23,0.75)] md:mx-auto md:max-w-3xl md:border-x md:border-slate-400/20 ${
         isExpanded
-          ? 'h-[74dvh] md:h-[70dvh]'
-          : 'h-[164px] md:h-[204px]'
+          ? 'flex-1 min-h-0'
+          : 'h-[156px] md:h-[204px] shrink-0'
       } ${
         !isDragging && !prefersReducedMotion
           ? 'transition-[height,transform] duration-200 ease-out'

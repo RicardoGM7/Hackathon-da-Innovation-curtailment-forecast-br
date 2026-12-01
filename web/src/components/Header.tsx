@@ -188,11 +188,10 @@ export function Header({
             ref={searchContainerRef}
             className="relative min-w-0 flex-1 lg:max-w-sm"
           >
-            <div className="relative flex items-center">
-              <Search
-                className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400"
-                aria-hidden="true"
-              />
+            <div className="flex items-center rounded-xl border border-slate-400/20 bg-slate-950/65 focus-within:border-cyan-400/60">
+              <span className="pointer-events-none pl-3 pr-1.5 text-slate-400 shrink-0">
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </span>
               <input
                 type="text"
                 role="combobox"
@@ -210,7 +209,7 @@ export function Header({
                 }}
                 onKeyDown={handleSearchKeyDown}
                 placeholder="Buscar usina (nome ou ID ONS)..."
-                className="min-h-[44px] w-full rounded-xl border border-slate-400/20 bg-slate-950/65 pl-9 pr-11 text-sm text-slate-100 placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
+                className="min-h-[44px] min-w-0 flex-1 bg-transparent pr-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none"
               />
               {searchQuery && (
                 <button
@@ -221,7 +220,7 @@ export function Header({
                     setHighlightedIndex(0);
                   }}
                   aria-label="Limpar busca de usina"
-                  className="absolute right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 transition hover:text-slate-100"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:text-slate-100"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -291,7 +290,13 @@ export function Header({
             >
               Preço adotado (R$/MWh)
             </label>
-            <div className="relative flex items-center">
+            <div
+              className={`flex items-center rounded-xl border bg-slate-950/65 ${
+                isPriceInvalid
+                  ? 'border-red-400/60 focus-within:border-red-400'
+                  : 'border-slate-400/20 focus-within:border-cyan-400/60'
+              }`}
+            >
               <input
                 ref={priceInputRef}
                 id="adopted-price-input"
@@ -302,18 +307,14 @@ export function Header({
                 placeholder="ex: 180"
                 aria-label="Preço adotado (R$/MWh)"
                 aria-invalid={isPriceInvalid}
-                className={`min-h-[44px] w-28 sm:w-32 rounded-xl border bg-slate-950/65 pl-3 pr-12 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none ${
-                  isPriceInvalid
-                    ? 'border-red-400/60 focus:border-red-400'
-                    : 'border-slate-400/20 focus:border-cyan-400/60'
-                }`}
+                className="min-h-[44px] w-20 sm:w-24 bg-transparent pl-3 pr-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
               {priceInputText.length > 0 && (
                 <button
                   type="button"
                   onClick={onClearPrice}
                   aria-label="Limpar preço adotado"
-                  className="absolute right-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 transition hover:text-slate-100"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:text-slate-100"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
