@@ -22,10 +22,13 @@ export function ShapDrivers({
   title = 'Por que a IA alertou? (SHAP)',
   className = '',
 }: ShapDriversProps) {
-  const sanitized = drivers.map((driver) => ({
-    rotulo: driver.rotulo,
-    safeImpact: Number.isFinite(driver.impacto) ? driver.impacto : 0,
-  }));
+  const sanitized = drivers.map((driver) => {
+    const raw = Number.isFinite(driver.impacto) ? driver.impacto : 0;
+    return {
+      rotulo: driver.rotulo,
+      safeImpact: Math.abs(raw) < 0.005 ? 0 : raw,
+    };
+  });
 
   const maxAbsImpact = sanitized.reduce(
     (max, item) => Math.max(max, Math.abs(item.safeImpact)),

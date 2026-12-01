@@ -109,13 +109,13 @@ export function TopRiscosList({
             const safeRisk = hasFiniteRisk ? rawRisk : 0;
 
             const rawMwh = item.mwh_previsto[safeHorizon];
-            const safeMwh =
-              typeof rawMwh === 'number' && Number.isFinite(rawMwh) ? rawMwh : 0;
+            const hasFiniteMwh =
+              typeof rawMwh === 'number' && Number.isFinite(rawMwh);
 
             const riskStyle = getRiskStyle(safeRisk);
             const riskPct = hasFiniteRisk ? formatPercent(safeRisk) : '—';
             const fonteLabel = formatFonteLabel(item.ativo.fonte);
-            const mwhLabel = formatMwh(safeMwh);
+            const mwhLabel = hasFiniteMwh ? formatMwh(rawMwh) : '—';
             const isSelected = item.ativo.id_ons === selectedPlantId;
 
             const clampedRisk = hasFiniteRisk

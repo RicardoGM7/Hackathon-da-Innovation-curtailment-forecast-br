@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   Bar,
@@ -17,6 +17,7 @@ import type {
   CausasDistribuicao,
   PortfolioAtivoItem,
   PrevisaoDia,
+  PrevisaoResponse,
 } from '../api/types';
 import {
   CAUSE_STYLES,
@@ -90,11 +91,7 @@ export function resolveSelectedDia(
     return null;
   }
   const safeHorizon = clampHorizonIndex(horizonIndex);
-  return (
-    dias.find((d) => d.horizonte === safeHorizon + 1) ??
-    dias[safeHorizon] ??
-    null
-  );
+  return dias.find((d) => d.horizonte === safeHorizon + 1) ?? null;
 }
 
 export function buildChartData(
@@ -221,17 +218,17 @@ function formatFonteDisplay(fonte: string): {
   };
 }
 
-interface TooltipPayloadEntry {
+export interface TooltipPayloadEntry {
   payload?: PlantChartPoint;
 }
 
-interface PlantChartTooltipProps {
+export interface PlantChartTooltipProps {
   active?: boolean;
   payload?: TooltipPayloadEntry[];
   showObservado: boolean;
 }
 
-function PlantChartTooltip({
+export function PlantChartTooltip({
   active,
   payload,
   showObservado,
@@ -261,7 +258,7 @@ function PlantChartTooltip({
         <p className="text-cyan-300 tabular-nums">
           Observado:{' '}
           <span className="font-semibold">
-            {point.observadoMwh !== null
+            {point.observadoMwh !== null && Number.isFinite(point.observadoMwh)
               ? formatMwh(point.observadoMwh)
               : 'Sem dado'}
           </span>
@@ -303,32 +300,58 @@ export function PlantDetail({
   className = '',
 }: PlantDetailProps) {
   const [showObservado, setShowObservado] = useState(false);
+  const [prevIdOns, setPrevIdOns] = useState(selectedIdOns);
+  if (prevIdOns !== selectedIdOns) {
+    setPrevIdOns(selectedIdOns);
+    setShowObservado(false);
+  }
 
   const previsaoQuery = usePrevisao(selectedIdOns, {
     data_emissao: selectedDate ?? undefined,
     preco_mwh: debouncedPrice,
   });
 
+  const retainedKey = selectedIdOns
+    ? `${selectedIdOns}::${selectedDate ?? ''}`
+    : null;
+  const [retainedPrevisao, setRetainedPrevisao] = useState<{
+    key: string;
+    data: PrevisaoResponse;
+  } | null>(null);
+
+  useEffect(() => {
+    if (
+      retainedKey &&
+      previsaoQuery.data &&
+      !previsaoQuery.isPlaceholderData
+    ) {
+      setRetainedPrevisao({ key: retainedKey, data: previsaoQuery.data });
+    }
+  }, [retainedKey, previsaoQuery.data, previsaoQuery.isPlaceholderData]);
+
+  const matchedRetained =
+    retainedKey && retainedPrevisao?.key === retainedKey
+      ? retainedPrevisao.data
+      : null;
+  const effectiveData = previsaoQuery.data ?? matchedRetained;
+
   const safeHorizon = clampHorizonIndex(horizonIndex);
 
   const chartData = useMemo(
-    () =>
-      previsaoQuery.data
-        ? buildChartData(previsaoQuery.data.dias, safeHorizon)
-        : [],
-    [previsaoQuery.data, safeHorizon],
+    () => (effectiveData ? buildChartData(effectiveData.dias, safeHorizon) : []),
+    [effectiveData, safeHorizon],
   );
 
   if (!selectedIdOns) {
     return null;
   }
 
-  const displayAtivo = previsaoQuery.data?.ativo ?? fallbackAtivo?.ativo ?? null;
+  const displayAtivo = effectiveData?.ativo ?? fallbackAtivo?.ativo ?? null;
   const plantTitle = displayAtivo?.nome ?? selectedIdOns;
   const fonteDisplay = displayAtivo ? formatFonteDisplay(displayAtivo.fonte) : null;
 
-  const selectedDia = previsaoQuery.data
-    ? resolveSelectedDia(previsaoQuery.data.dias, safeHorizon)
+  const selectedDia = effectiveData
+    ? resolveSelectedDia(effectiveData.dias, safeHorizon)
     : null;
 
   const rawPrice = priceMwh !== undefined ? priceMwh : debouncedPrice;
@@ -336,7 +359,10 @@ export function PlantDetail({
     typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice > 0
       ? rawPrice
       : null;
-  const priceInSync = priceMwh === undefined || priceMwh === debouncedPrice;
+  const priceInSync =
+    Boolean(previsaoQuery.data) &&
+    !previsaoQuery.isPlaceholderData &&
+    (priceMwh === undefined || priceMwh === debouncedPrice);
 
   const formattedPrice =
     effectivePrice !== null
@@ -359,9 +385,8 @@ export function PlantDetail({
   const riskStyle = getRiskStyle(riskValue);
 
   const causeBreakdown = computeCauseBreakdown(selectedDia?.causas);
-  const predominantCause = selectedDia?.causa_provavel
-    ? getCauseStyle(selectedDia.causa_provavel)
-    : null;
+  const trimmedCause = selectedDia?.causa_provavel?.trim() ?? '';
+  const predominantCause = trimmedCause ? getCauseStyle(trimmedCause) : null;
 
   const observedCount = chartData.filter(
     (point) => point.observadoMwh !== null,
@@ -425,7 +450,7 @@ export function PlantDetail({
       </div>
 
       {/* Loading State */}
-      {previsaoQuery.isPending && <PlantDetailSkeleton />}
+      {!effectiveData && previsaoQuery.isPending && <PlantDetailSkeleton />}
 
       {/* Error State */}
       {previsaoQuery.isError && !previsaoQuery.isPending && (
@@ -440,15 +465,21 @@ export function PlantDetail({
       )}
 
       {/* Loaded Content */}
-      {previsaoQuery.data && !previsaoQuery.isPending && (
+      {effectiveData && (
         <div className="space-y-3.5">
           {/* 3 Metric Cards */}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div
-              className={`rounded-xl border px-2 py-2.5 flex flex-col justify-center ${riskStyle.bgClass} ${riskStyle.borderClass}`}
+              className={`rounded-xl border px-2 py-2.5 flex flex-col justify-center ${
+                selectedDia
+                  ? `${riskStyle.bgClass} ${riskStyle.borderClass}`
+                  : 'border-slate-400/15 bg-slate-950/50'
+              }`}
             >
               <p
-                className={`text-base sm:text-lg font-bold tabular-nums ${riskStyle.textClass}`}
+                className={`text-base sm:text-lg font-bold tabular-nums ${
+                  selectedDia ? riskStyle.textClass : 'text-slate-300'
+                }`}
               >
                 {selectedDia ? formatPercent(selectedDia.prob_corte_severo) : '—'}
               </p>
@@ -467,8 +498,12 @@ export function PlantDetail({
             <div className="rounded-xl border border-slate-400/15 bg-slate-950/50 px-2 py-2 flex flex-col justify-center">
               {effectivePrice !== null ? (
                 <>
-                  <p className="text-sm sm:text-base font-bold tabular-nums text-cyan-300 truncate">
-                    {formatCompactBrl(lossReais)}
+                  <p
+                    className={`text-sm sm:text-base font-bold tabular-nums truncate ${
+                      lossReais !== null ? 'text-cyan-300' : 'text-slate-300'
+                    }`}
+                  >
+                    {lossReais !== null ? formatCompactBrl(lossReais) : '—'}
                   </p>
                   <p className="text-[10px] font-medium text-slate-300">
                     Impacto (estimativa)
@@ -565,7 +600,7 @@ export function PlantDetail({
                 >
                   <ComposedChart
                     data={chartData}
-                    margin={{ top: 8, right: 4, left: -10, bottom: 0 }}
+                    margin={{ top: 8, right: 4, left: -4, bottom: 0 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -581,11 +616,15 @@ export function PlantDetail({
                     <YAxis
                       yAxisId="mwh"
                       orientation="left"
-                      width={44}
+                      width={50}
                       tick={{ fill: '#94A3B8', fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
-                      tickFormatter={(v: number) => formatNumberPtBr(v)}
+                      tickFormatter={(v: number) =>
+                        Math.abs(v) >= 100_000
+                          ? `${formatNumberPtBr(v / 1000, 0)}k`
+                          : formatNumberPtBr(v)
+                      }
                     />
                     <YAxis
                       yAxisId="risk"

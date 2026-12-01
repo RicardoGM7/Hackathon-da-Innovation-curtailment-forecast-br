@@ -120,6 +120,16 @@ export function App() {
     [filteredAtivos, selectedPlantId],
   );
 
+  useEffect(() => {
+    if (
+      selectedPlantId &&
+      portfolioQuery.data &&
+      !filteredAtivos.some((a) => a.ativo.id_ons === selectedPlantId)
+    ) {
+      setSelectedPlantId(null);
+    }
+  }, [selectedPlantId, portfolioQuery.data, filteredAtivos]);
+
   const handlePriceInputChange = (nextRaw: string) => {
     setPriceInputText(nextRaw);
     const parsed = parsePriceInput(nextRaw);
@@ -146,6 +156,32 @@ export function App() {
         normalizeSubsistema(target.ativo.subsistema) !== regiaoFilter
       ) {
         setRegiaoFilter('TODAS');
+      }
+    }
+  };
+
+  const handleChangeFonte = (nextFonte: FonteFilter) => {
+    setFonteFilter(nextFonte);
+    if (selectedPlantId && portfolioQuery.data) {
+      const nextFiltered = filterPortfolioAtivos(portfolioAtivos, {
+        fonte: nextFonte,
+        regiao: regiaoFilter,
+      });
+      if (!nextFiltered.some((a) => a.ativo.id_ons === selectedPlantId)) {
+        setSelectedPlantId(null);
+      }
+    }
+  };
+
+  const handleChangeRegiao = (nextRegiao: RegiaoFilter) => {
+    setRegiaoFilter(nextRegiao);
+    if (selectedPlantId && portfolioQuery.data) {
+      const nextFiltered = filterPortfolioAtivos(portfolioAtivos, {
+        fonte: fonteFilter,
+        regiao: nextRegiao,
+      });
+      if (!nextFiltered.some((a) => a.ativo.id_ons === selectedPlantId)) {
+        setSelectedPlantId(null);
       }
     }
   };
@@ -236,8 +272,8 @@ export function App() {
               fonteFilter={fonteFilter}
               regiaoFilter={regiaoFilter}
               availableRegioes={availableRegioes}
-              onChangeFonte={setFonteFilter}
-              onChangeRegiao={setRegiaoFilter}
+              onChangeFonte={handleChangeFonte}
+              onChangeRegiao={handleChangeRegiao}
               onResetFilters={handleResetFilters}
               kpis={horizonKpis}
               horizonIndex={safeHorizon}
@@ -296,6 +332,7 @@ export function App() {
         {/* Plant Detail Panel (3rd column on Desktop, stacked below map on Mobile/Tablet) */}
         {selectedAtivo && (
           <PlantDetail
+            key={selectedAtivo.ativo.id_ons}
             selectedIdOns={selectedAtivo.ativo.id_ons}
             selectedDate={effectiveDate}
             debouncedPrice={debouncedPriceMwh}

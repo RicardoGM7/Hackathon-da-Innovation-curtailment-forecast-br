@@ -56,5 +56,22 @@ export function usePrevisao(
     queryFn: ({ signal }) => fetchPrevisao(idOns!, params, signal),
     enabled: Boolean(idOns) && (options?.enabled ?? true),
     staleTime: 30_000,
+    // Keep inline (not useCallback/module-level) so TanStack Query's isMemoizedPlaceholder
+    // check (queryObserver.js:344) cannot bypass idOns/date verification on rapid switches.
+    placeholderData: (previousData, previousQuery) => {
+      if (!idOns || !previousData || !previousQuery) {
+        return undefined;
+      }
+      const prevKey = previousQuery.queryKey as ReturnType<
+        typeof queryKeys.previsao
+      >;
+      const prevIdOns = prevKey[1];
+      const prevDate = prevKey[2]?.data_emissao ?? null;
+      const nextDate = params.data_emissao ?? null;
+      if (prevIdOns === idOns && prevDate === nextDate) {
+        return previousData;
+      }
+      return undefined;
+    },
   });
 }

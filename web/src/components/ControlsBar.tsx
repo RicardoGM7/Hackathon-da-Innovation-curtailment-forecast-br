@@ -58,10 +58,10 @@ export function ControlsBar({
     >
       {/* Replay Date Selector + Filter Chips */}
       <div className="flex flex-col gap-2 lg:gap-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <label
             htmlFor="replay-date-select"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 whitespace-nowrap"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-300 whitespace-nowrap"
           >
             <Calendar className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
             <span>Data de emissão (replay)</span>
@@ -72,7 +72,7 @@ export function ControlsBar({
             disabled={isDatasLoading || datas.length === 0}
             value={currentDateValue}
             onChange={(event) => onSelectDate(event.target.value)}
-            className="min-h-[44px] flex-1 min-w-[140px] rounded-xl border border-slate-400/20 bg-slate-950/75 px-3 text-xs sm:text-sm font-medium text-slate-100 focus:border-cyan-400/60 focus:outline-none disabled:opacity-60"
+            className="min-h-[44px] min-w-0 max-w-full flex-1 basis-[165px] rounded-xl border border-slate-400/20 bg-slate-950/75 px-3 text-xs sm:text-sm font-medium text-slate-100 focus:border-cyan-400/60 focus:outline-none disabled:opacity-60"
           >
             {datas.length === 0 ? (
               <option value="">
