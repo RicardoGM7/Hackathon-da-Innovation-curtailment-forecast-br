@@ -9,7 +9,9 @@ import type {
   PrevisaoDia,
   PrevisaoResponse,
 } from '../../api/types';
+import { ControlsBar } from '../../components/ControlsBar';
 import {
+  PlantChartTooltip,
   PlantDetail,
   buildChartData,
   computeCauseBreakdown,
@@ -94,6 +96,14 @@ class FakeText implements FakeNode {
   constructor(data: string, ownerDocument: FakeDocument) {
     this.data = data;
     this.ownerDocument = ownerDocument;
+  }
+
+  get nodeValue() {
+    return this.data;
+  }
+
+  set nodeValue(val: string) {
+    this.data = val;
   }
 
   get textContent() {
@@ -758,6 +768,13 @@ describe('M3 pure helpers (PlantDetail)', () => {
     expect(resolveSelectedDia(dias, -3)?.horizonte).toBe(1);
     expect(resolveSelectedDia(dias, 99)?.horizonte).toBe(7);
     expect(resolveSelectedDia([], 0)).toBeNull();
+
+    // M1: partial dias must match exact horizonte and NOT fall back positionally
+    const partial = [dias[1], dias[2]]; // horizonte 2 and 3 only
+    expect(resolveSelectedDia(partial, 0)).toBeNull();
+    expect(resolveSelectedDia(partial, 1)?.horizonte).toBe(2);
+    expect(resolveSelectedDia(partial, 2)?.horizonte).toBe(3);
+    expect(resolveSelectedDia(partial, 6)).toBeNull();
   });
 
   it('buildChartData sorts D+1..D+7, highlights active day, and preserves 0 vs null observado', () => {
@@ -902,6 +919,67 @@ describe('M3 TopRiscosList component', () => {
       root.unmount();
     });
   });
+
+  it('renders em-dash for non-finite or out-of-bounds mwh_previsto while keeping 0 MWh for valid zero (L2)', () => {
+    const { container } = setupDomEnvironment();
+    const edgeAtivos: PortfolioAtivoItem[] = [
+      {
+        ...sampleAtivos[0],
+        ativo: { ...sampleAtivos[0].ativo, id_ons: 'EDGE_OOB', nome: 'Usina OOB' },
+        risco_severo: [0.9],
+        mwh_previsto: [500],
+        alerta: [false],
+      },
+      {
+        ...sampleAtivos[1],
+        ativo: { ...sampleAtivos[1].ativo, id_ons: 'EDGE_NAN', nome: 'Usina NaN' },
+        risco_severo: [0.5, 0.5, 0.5, 0.5],
+        mwh_previsto: [500, 500, 500, Number.NaN],
+        alerta: [false, false, false, false],
+      },
+      {
+        ...sampleAtivos[2],
+        ativo: { ...sampleAtivos[2].ativo, id_ons: 'EDGE_ZERO', nome: 'Usina Zero' },
+        risco_severo: [0.2, 0.2, 0.2, 0.2],
+        mwh_previsto: [0, 0, 0, 0],
+        alerta: [false, false, false, false],
+      },
+    ];
+
+    const root = createRoot(container as unknown as Element);
+    act(() => {
+      root.render(
+        <TopRiscosList
+          ativos={edgeAtivos}
+          horizonIndex={3}
+          selectedPlantId={null}
+          onSelectPlant={() => {}}
+        />,
+      );
+    });
+
+    const buttons = container.querySelectorAll('button');
+    expect(buttons).toHaveLength(3);
+
+    const oobBtn = buttons.find((b) => b.textContent.includes('Usina OOB'));
+    const nanBtn = buttons.find((b) => b.textContent.includes('Usina NaN'));
+    const zeroBtn = buttons.find((b) => b.textContent.includes('Usina Zero'));
+
+    expect(oobBtn).toBeDefined();
+    expect(oobBtn!.textContent).toContain('—');
+    expect(oobBtn!.textContent).not.toContain('0 MWh');
+
+    expect(nanBtn).toBeDefined();
+    expect(nanBtn!.textContent).toContain('—');
+    expect(nanBtn!.textContent).not.toContain('0 MWh');
+
+    expect(zeroBtn).toBeDefined();
+    expect(zeroBtn!.textContent).toContain('0 MWh');
+
+    act(() => {
+      root.unmount();
+    });
+  });
 });
 
 describe('M3 ShapDrivers component', () => {
@@ -926,6 +1004,202 @@ describe('M3 ShapDrivers component', () => {
     const emptyHtml = renderToStaticMarkup(<ShapDrivers drivers={[]} />);
     expect(emptyHtml).toContain('Ilustrativo');
     expect(emptyHtml).toContain('Nenhum fator ilustrativo disponível');
+  });
+
+  it('snaps sub-threshold impacts (-0.004, +0.004) to neutral slate styling and 0% bar width (L3)', () => {
+    const { container } = setupDomEnvironment();
+    const root = createRoot(container as unknown as Element);
+    act(() => {
+      root.render(
+        <ShapDrivers
+          drivers={[
+            { rotulo: 'Quase zero neg', impacto: -0.004 },
+            { rotulo: 'Quase zero pos', impacto: 0.004 },
+            { rotulo: 'Alto', impacto: 1.0 },
+          ]}
+        />,
+      );
+    });
+
+    const items = container.querySelectorAll('li');
+    expect(items).toHaveLength(3);
+
+    for (const label of ['Quase zero neg', 'Quase zero pos']) {
+      const li = items.find((el) => el.textContent.includes(label));
+      expect(li).toBeDefined();
+      expect(li!.textContent).toContain('0,00');
+      expect(li!.textContent).not.toContain('-0,00');
+      const spans = li!.querySelectorAll('span');
+      const valueSpan = spans[spans.length - 1];
+      expect(valueSpan.className).toContain('text-slate-400');
+      expect(valueSpan.className).not.toContain('text-cyan-300');
+      expect(valueSpan.className).not.toContain('text-amber-300');
+      expect(valueSpan.className).not.toContain('text-red-300');
+      const barDiv = li!.querySelector('div')?.querySelector('div');
+      expect(barDiv).toBeDefined();
+      expect(barDiv!.className).toContain('bg-slate-500');
+      expect(barDiv!.className).not.toContain('bg-cyan-400');
+      expect(barDiv!.style.width).toBe('0%');
+    }
+
+    act(() => {
+      root.unmount();
+    });
+  });
+});
+
+describe('M3 PlantChartTooltip component', () => {
+  it('handles inactive/empty payload, alerta true/false, and observadoMwh 0 vs null/NaN', () => {
+    expect(
+      renderToStaticMarkup(
+        <PlantChartTooltip active={false} payload={[]} showObservado={true} />,
+      ),
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        <PlantChartTooltip active={true} payload={[]} showObservado={true} />,
+      ),
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        <PlantChartTooltip active={true} payload={[{}]} showObservado={true} />,
+      ),
+    ).toBe('');
+
+    const alertHtml = renderToStaticMarkup(
+      <PlantChartTooltip
+        active={true}
+        showObservado={false}
+        payload={[
+          {
+            payload: {
+              horizonte: 2,
+              label: 'D+2',
+              weekday: 'Seg',
+              dataAlvo: '2026-09-21',
+              mwhPrevisto: 4305,
+              riscoPct: 96,
+              alerta: true,
+              isActiveDay: true,
+              observadoMwh: 1120,
+              houveCorte: true,
+            },
+          },
+        ]}
+      />,
+    );
+    expect(alertHtml).toContain('D+2 (Seg · 21/09)');
+    expect(alertHtml).toContain('4.305 MWh');
+    expect(alertHtml).toContain('96%');
+    expect(alertHtml).toContain('Alerta');
+    expect(alertHtml).not.toContain('Observado:');
+
+    const zeroObsHtml = renderToStaticMarkup(
+      <PlantChartTooltip
+        active={true}
+        showObservado={true}
+        payload={[
+          {
+            payload: {
+              horizonte: 1,
+              label: 'D+1',
+              weekday: 'Dom',
+              dataAlvo: '2026-09-20',
+              mwhPrevisto: 500,
+              riscoPct: 35,
+              alerta: false,
+              isActiveDay: false,
+              observadoMwh: 0,
+              houveCorte: false,
+            },
+          },
+        ]}
+      />,
+    );
+    expect(zeroObsHtml).not.toContain('Alerta');
+    expect(zeroObsHtml).toContain('Observado:');
+    expect(zeroObsHtml).toContain('0 MWh');
+    expect(zeroObsHtml).not.toContain('Sem dado');
+
+    const nullObsHtml = renderToStaticMarkup(
+      <PlantChartTooltip
+        active={true}
+        showObservado={true}
+        payload={[
+          {
+            payload: {
+              horizonte: 3,
+              label: 'D+3',
+              weekday: 'Ter',
+              dataAlvo: '2026-09-22',
+              mwhPrevisto: 2200,
+              riscoPct: 72,
+              alerta: true,
+              isActiveDay: false,
+              observadoMwh: null,
+              houveCorte: null,
+            },
+          },
+        ]}
+      />,
+    );
+    expect(nullObsHtml).toContain('Sem dado');
+
+    const nanObsHtml = renderToStaticMarkup(
+      <PlantChartTooltip
+        active={true}
+        showObservado={true}
+        payload={[
+          {
+            payload: {
+              horizonte: 4,
+              label: 'D+4',
+              weekday: 'Qua',
+              dataAlvo: '2026-09-23',
+              mwhPrevisto: 980,
+              riscoPct: 45,
+              alerta: false,
+              isActiveDay: false,
+              observadoMwh: Number.NaN,
+              houveCorte: null,
+            },
+          },
+        ]}
+      />,
+    );
+    expect(nanObsHtml).toContain('Sem dado');
+  });
+});
+
+describe('M3 ControlsBar date row wrap regression', () => {
+  it('allows date row to wrap cleanly without rigid min-w-[140px] overflow', () => {
+    const html = renderToStaticMarkup(
+      <ControlsBar
+        datas={['2026-09-19']}
+        ultimaData="2026-09-19"
+        selectedDate="2026-09-19"
+        onSelectDate={() => {}}
+        fonteFilter="TODAS"
+        regiaoFilter="TODAS"
+        availableRegioes={[{ code: 'NE', label: 'Nordeste' }]}
+        onChangeFonte={() => {}}
+        onChangeRegiao={() => {}}
+        onResetFilters={() => {}}
+        kpis={{
+          alertCount: 1,
+          assetCount: 3,
+          totalMwh: 3920,
+          totalGwh: 3.92,
+          estimatedLossReais: null,
+        }}
+        horizonIndex={0}
+        priceMwh={null}
+      />,
+    );
+    expect(html).toContain('flex-wrap');
+    expect(html).toContain('basis-[165px]');
+    expect(html).toContain('max-w-full');
+    expect(html).not.toContain('min-w-[140px]');
   });
 });
 
@@ -1188,6 +1462,257 @@ describe('M3 PlantDetail component', () => {
     });
     queryClient.clear();
   });
+
+  it('handles missing horizon (M1), em-dash on null loss with price (L1), and whitespace causa_provavel (L4)', async () => {
+    const { container } = setupDomEnvironment();
+    const base = makeSamplePrevisao();
+    const partialPrevisao: PrevisaoResponse = {
+      ...base,
+      dias: [
+        {
+          ...base.dias[1], // horizonte 2 only
+          causa_provavel: '   ',
+          mwh_previsto: Number.NaN,
+          perda_estimada_reais: null,
+        },
+        base.dias[2], // horizonte 3
+      ],
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(partialPrevisao), { status: 200 })),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const root = createRoot(container as unknown as Element);
+
+    // Horizon 0 (D+1) is missing from dias -> M1 + L1
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_MGARN"
+            selectedDate="2026-09-19"
+            debouncedPrice={180}
+            priceMwh={180}
+            horizonIndex={0}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[1]}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+    });
+
+    expect(container.textContent).toContain('Risco D+1');
+    expect(container.textContent).not.toContain('96%');
+    expect(container.textContent).not.toContain('4.305 MWh');
+    expect(container.textContent).toContain('Estimativa · R$ 180/MWh');
+    expect(container.textContent).not.toContain('informe o preço');
+    expect(container.textContent).toContain(
+      'Distribuição detalhada de causas indisponível para este dia.',
+    );
+    expect(container.textContent).toContain(
+      'Nenhum fator ilustrativo disponível para este horizonte.',
+    );
+    const riskCardVal = container
+      .querySelectorAll('p')
+      .find((p) => p.textContent === '—' && p.className.includes('text-slate-300'));
+    expect(riskCardVal).toBeDefined();
+    expect(riskCardVal!.className).not.toContain('text-cyan-300');
+
+    // Horizon 1 (D+2) has whitespace-only causa_provavel and NaN mwh_previsto -> L4 + L1
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_MGARN"
+            selectedDate="2026-09-19"
+            debouncedPrice={180}
+            priceMwh={180}
+            horizonIndex={1}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[1]}
+          />
+        </QueryClientProvider>,
+      );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(container.textContent).toContain('Risco D+2');
+    expect(container.textContent).toContain('96%');
+    expect(container.textContent).not.toContain('Predominante:');
+    expect(container.textContent).not.toContain('OUTRO');
+    expect(container.textContent).not.toContain('informe o preço');
+    expect(container.textContent).toContain('Estimativa · R$ 180/MWh');
+
+    act(() => {
+      root.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('keeps forecast cards visible on debouncedPrice refetch without skeleton, while plant/date switches show skeleton (M2)', async () => {
+    const { container } = setupDomEnvironment();
+    let resolvePrice200Fetch!: (res: Response) => void;
+    let resolvePlant2Fetch!: (res: Response) => void;
+    let resolveDate2Fetch!: (res: Response) => void;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('CJU_MGARN') && url.includes('data_emissao=2026-09-18')) {
+          return new Promise<Response>((resolve) => {
+            resolveDate2Fetch = resolve;
+          });
+        }
+        if (url.includes('CJU_MGARN') && url.includes('preco_mwh=200')) {
+          return new Promise<Response>((resolve) => {
+            resolvePrice200Fetch = resolve;
+          });
+        }
+        if (url.includes('CJU_BAEOL')) {
+          return new Promise<Response>((resolve) => {
+            resolvePlant2Fetch = resolve;
+          });
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify(makeSamplePrevisao()), { status: 200 }),
+        );
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const root = createRoot(container as unknown as Element);
+
+    // 1. Initial load at debouncedPrice=180
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_MGARN"
+            selectedDate="2026-09-19"
+            debouncedPrice={180}
+            priceMwh={180}
+            horizonIndex={1}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[1]}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+    });
+    expect(container.textContent).toContain('R$ 775 mil');
+
+    // 2. Price changes to 200 -> pending refetch must NOT collapse to skeleton,
+    //    and Card 3 must immediately compute 4305 * 200 = R$ 861 mil instead of old R$ 775 mil
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_MGARN"
+            selectedDate="2026-09-19"
+            debouncedPrice={200}
+            priceMwh={200}
+            horizonIndex={1}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[1]}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    expect(
+      container.querySelector('[aria-label="Carregando detalhes da usina"]'),
+    ).toBeNull();
+    expect(container.textContent).toContain('Previsão 7 Dias (D+1 a D+7)');
+    expect(container.textContent).toContain('R$ 861 mil');
+    expect(container.textContent).not.toContain('R$ 775 mil');
+
+    // Resolve price=200 fetch (500 failure retains cards + shows ApiErrorBanner)
+    await act(async () => {
+      resolvePrice200Fetch(
+        new Response(JSON.stringify({ detail: 'Erro no preço' }), { status: 500 }),
+      );
+      await new Promise((r) => setTimeout(r, 25));
+    });
+    expect(container.textContent).toContain('Tentar novamente');
+    expect(container.textContent).toContain('R$ 861 mil');
+
+    // 3. Date change (2026-09-18) MUST show skeleton (not stale 2026-09-19 data)
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_MGARN"
+            selectedDate="2026-09-18"
+            debouncedPrice={200}
+            priceMwh={200}
+            horizonIndex={1}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[1]}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    expect(
+      container.querySelector('[aria-label="Carregando detalhes da usina"]'),
+    ).not.toBeNull();
+
+    await act(async () => {
+      resolveDate2Fetch(
+        new Response(JSON.stringify(makeSamplePrevisao()), { status: 200 }),
+      );
+      await new Promise((r) => setTimeout(r, 25));
+    });
+
+    // 4. Plant change (CJU_BAEOL) MUST show skeleton (not stale CJU_MGARN data)
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <PlantDetail
+            selectedIdOns="CJU_BAEOL"
+            selectedDate="2026-09-18"
+            debouncedPrice={200}
+            priceMwh={200}
+            horizonIndex={1}
+            onClose={() => {}}
+            fallbackAtivo={sampleAtivos[2]}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    expect(
+      container.querySelector('[aria-label="Carregando detalhes da usina"]'),
+    ).not.toBeNull();
+
+    await act(async () => {
+      resolvePlant2Fetch(
+        new Response(
+          JSON.stringify({
+            ...makeSamplePrevisao(),
+            ativo: sampleAtivos[2].ativo,
+          }),
+          { status: 200 },
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 25));
+    });
+
+    act(() => {
+      root.unmount();
+    });
+    queryClient.clear();
+  });
 });
 
 describe('M3 App integration', () => {
@@ -1286,6 +1811,152 @@ describe('M3 App integration', () => {
       container.querySelector(
         '[aria-label="Resumo da usina Conj. Arinos 2 500 kV"]',
       ),
+    ).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('clears selectedPlantId when active filter excludes plant (M3) and resets showObservado on direct plant switch (L5)', async () => {
+    const { container } = setupDomEnvironment();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('/health')) {
+          return new Response(JSON.stringify(demoHealth), { status: 200 });
+        }
+        if (url.includes('/datas')) {
+          return new Response(
+            JSON.stringify({
+              datas: ['2026-09-19'],
+              primeira: '2026-09-19',
+              ultima: '2026-09-19',
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/portfolio')) {
+          return new Response(
+            JSON.stringify({
+              horizontes: [1, 2, 3, 4, 5, 6, 7],
+              total_mwh_por_horizonte: [3920, 6825, 4450, 2480, 1640, 1110, 840],
+              total_perda_estimada_reais: null,
+              ativos: sampleAtivos,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/previsao/CJU_BAEOL')) {
+          return new Response(
+            JSON.stringify({
+              ...makeSamplePrevisao(),
+              ativo: sampleAtivos[2].ativo,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/previsao/CJU_MGARN')) {
+          return new Response(JSON.stringify(makeSamplePrevisao()), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 404 });
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const root = createRoot(container as unknown as Element);
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>,
+      );
+      await new Promise((r) => setTimeout(r, 25));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+    });
+
+    // L5: Select Conj. Arinos 2 500 kV, toggle Mostrar observado, then switch directly to Ventos da Bahia III
+    const arinosBtn = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.includes('Conj. Arinos 2 500 kV'));
+    expect(arinosBtn).toBeDefined();
+
+    await act(async () => {
+      arinosBtn!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    const obsToggle1 = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.includes('Mostrar observado'));
+    expect(obsToggle1).toBeDefined();
+    act(() => {
+      obsToggle1!.click();
+    });
+    expect(obsToggle1!.getAttribute('aria-pressed')).toBe('true');
+
+    const bahiaBtn = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.includes('Ventos da Bahia III'));
+    expect(bahiaBtn).toBeDefined();
+
+    await act(async () => {
+      bahiaBtn!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+
+    expect(
+      container.querySelector('[aria-label="Resumo da usina Ventos da Bahia III"]'),
+    ).not.toBeNull();
+    const obsToggle2 = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.includes('Mostrar observado'));
+    expect(obsToggle2).toBeDefined();
+    expect(obsToggle2!.getAttribute('aria-pressed')).toBe('false');
+
+    // M3: Select SOLAR plant (Conj. Arinos 2 500 kV), click "Eólica" -> closes,
+    //     then click "Todas" -> MUST remain closed (selectedPlantId cleared)
+    const arinosBtn2 = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.includes('Conj. Arinos 2 500 kV'));
+    await act(async () => {
+      arinosBtn2!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(
+      container.querySelector('[aria-label="Resumo da usina Conj. Arinos 2 500 kV"]'),
+    ).not.toBeNull();
+
+    const eolicaChip = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.trim() === 'Eólica');
+    expect(eolicaChip).toBeDefined();
+    act(() => {
+      eolicaChip!.click();
+    });
+    expect(
+      container.querySelector('[aria-label="Resumo da usina Conj. Arinos 2 500 kV"]'),
+    ).toBeNull();
+
+    const todasChip = container
+      .querySelectorAll('button')
+      .find((b) => b.textContent.trim() === 'Todas');
+    expect(todasChip).toBeDefined();
+    act(() => {
+      todasChip!.click();
+    });
+    expect(
+      container.querySelector('[aria-label="Resumo da usina Conj. Arinos 2 500 kV"]'),
     ).toBeNull();
 
     act(() => {
