@@ -16,6 +16,8 @@ import {
   parsePriceInput,
   saveStoredPrice,
 } from './utils/storage';
+import { useIsDesktop } from './utils/viewport';
+import { BottomSheet, type BottomSheetState } from './components/BottomSheet';
 import { BrazilMap } from './components/BrazilMap';
 import { ControlsBar } from './components/ControlsBar';
 import { Header } from './components/Header';
@@ -66,7 +68,9 @@ export function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
   const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
+  const [sheetState, setSheetState] = useState<BottomSheetState>('peek');
 
+  const isDesktop = useIsDesktop();
   const prefersReducedMotion = usePrefersReducedMotion();
   const infoButtonRef = useRef<HTMLButtonElement | null>(null);
   const priceInputRef = useRef<HTMLInputElement | null>(null);
@@ -143,6 +147,7 @@ export function App() {
 
   const handleSelectPlant = (idOns: string) => {
     setSelectedPlantId(idOns);
+    setSheetState('expanded');
     const target = portfolioAtivos.find((a) => a.ativo.id_ons === idOns);
     if (target) {
       if (
@@ -158,6 +163,11 @@ export function App() {
         setRegiaoFilter('TODAS');
       }
     }
+  };
+
+  const handleClosePlant = () => {
+    setSelectedPlantId(null);
+    setSheetState('peek');
   };
 
   const handleChangeFonte = (nextFonte: FonteFilter) => {
@@ -223,8 +233,31 @@ export function App() {
 
   const safeHorizon = clampHorizonIndex(horizonIndex);
 
+  const controlsSection = showInitialControlsSkeleton ? (
+    <ControlsSkeleton />
+  ) : (
+    <ControlsBar
+      datas={datasQuery.data?.datas ?? []}
+      ultimaData={datasQuery.data?.ultima}
+      selectedDate={effectiveDate}
+      onSelectDate={(iso) => setUserSelectedDate(iso)}
+      isDatasLoading={datasQuery.isPending}
+      fonteFilter={fonteFilter}
+      regiaoFilter={regiaoFilter}
+      availableRegioes={availableRegioes}
+      onChangeFonte={handleChangeFonte}
+      onChangeRegiao={handleChangeRegiao}
+      onResetFilters={handleResetFilters}
+      kpis={horizonKpis}
+      horizonIndex={safeHorizon}
+      priceMwh={priceMwh}
+      isPortfolioLoading={portfolioQuery.isPending}
+      onFocusPriceInput={() => priceInputRef.current?.focus()}
+    />
+  );
+
   return (
-    <div className="min-h-dvh flex flex-col gap-2.5 p-2.5 sm:p-3 lg:h-dvh lg:overflow-hidden lg:p-4 text-slate-50">
+    <div className="h-dvh overflow-hidden flex flex-col gap-2 p-2 sm:p-3 lg:gap-2.5 lg:p-4 text-slate-50">
       <Header
         health={healthQuery.data}
         ativos={portfolioAtivos}
@@ -250,105 +283,18 @@ export function App() {
         />
       )}
 
-      {/* Main Responsive Workspace: Mobile/Tablet vertical flow, Desktop (>=1024) 2 or 3 columns */}
-      <div
-        className={`flex-1 min-h-0 flex flex-col gap-2.5 lg:grid lg:gap-3 ${
-          selectedAtivo
-            ? 'lg:grid-cols-[310px_minmax(0,1fr)_350px] xl:grid-cols-[370px_minmax(0,1fr)_420px]'
-            : 'lg:grid-cols-[390px_minmax(0,1fr)] xl:grid-cols-[410px_minmax(0,1fr)]'
-        }`}
-      >
-        {/* Controls + Desktop Top Riscos Sidebar */}
-        <aside className="flex flex-col gap-2.5 lg:min-h-0 lg:overflow-y-auto lg:pr-0.5">
-          {showInitialControlsSkeleton ? (
-            <ControlsSkeleton />
-          ) : (
-            <ControlsBar
-              datas={datasQuery.data?.datas ?? []}
-              ultimaData={datasQuery.data?.ultima}
-              selectedDate={effectiveDate}
-              onSelectDate={(iso) => setUserSelectedDate(iso)}
-              isDatasLoading={datasQuery.isPending}
-              fonteFilter={fonteFilter}
-              regiaoFilter={regiaoFilter}
-              availableRegioes={availableRegioes}
-              onChangeFonte={handleChangeFonte}
-              onChangeRegiao={handleChangeRegiao}
-              onResetFilters={handleResetFilters}
-              kpis={horizonKpis}
-              horizonIndex={safeHorizon}
-              priceMwh={priceMwh}
-              isPortfolioLoading={portfolioQuery.isPending}
-              onFocusPriceInput={() => priceInputRef.current?.focus()}
-            />
-          )}
+      {isDesktop ? (
+        /* Desktop (>= 1024px): 3-Column Workspace (Sidebar | Map + Timeline | Detail) */
+        <div
+          className={`flex-1 min-h-0 grid gap-3 ${
+            selectedAtivo
+              ? 'grid-cols-[310px_minmax(0,1fr)_350px] xl:grid-cols-[370px_minmax(0,1fr)_420px]'
+              : 'grid-cols-[390px_minmax(0,1fr)] xl:grid-cols-[410px_minmax(0,1fr)]'
+          }`}
+        >
+          <aside className="flex flex-col gap-2.5 min-h-0 overflow-y-auto pr-0.5">
+            {controlsSection}
 
-          <TopRiscosList
-            ativos={filteredAtivos}
-            horizonIndex={safeHorizon}
-            selectedPlantId={selectedPlantId}
-            onSelectPlant={handleSelectPlant}
-            isLoading={portfolioQuery.isPending}
-            hasActiveFilters={hasActiveFilters}
-            onClearFilters={handleResetFilters}
-            className="hidden lg:flex lg:flex-1 lg:min-h-0"
-          />
-
-          <AttributionFooter
-            health={healthQuery.data}
-            className="hidden lg:block px-1"
-          />
-        </aside>
-
-        {/* Map 2.5D Stage + Floating Timeline */}
-        <main className="relative flex-1 min-h-[380px] sm:min-h-[440px] lg:min-h-0">
-          <BrazilMap
-            ativos={filteredAtivos}
-            horizonIndex={safeHorizon}
-            selectedPlantId={selectedPlantId}
-            onSelectPlant={handleSelectPlant}
-            prefersReducedMotion={prefersReducedMotion}
-            precoMwh={priceMwh}
-            isLoading={portfolioQuery.isPending}
-            hasActiveFilters={hasActiveFilters}
-            onClearFilters={handleResetFilters}
-          />
-
-          {/* Floating Timeline Bar */}
-          <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center">
-            <div className="pointer-events-auto max-w-full">
-              <TimelineBar
-                horizonIndex={safeHorizon}
-                onSelectHorizon={handleSelectHorizon}
-                isPlaying={isPlaying}
-                onTogglePlay={handleTogglePlay}
-                prefersReducedMotion={prefersReducedMotion}
-                dataEmissao={effectiveDate}
-              />
-            </div>
-          </div>
-        </main>
-
-        {/* Plant Detail Panel (3rd column on Desktop, stacked below map on Mobile/Tablet) */}
-        {selectedAtivo && (
-          <PlantDetail
-            key={selectedAtivo.ativo.id_ons}
-            selectedIdOns={selectedAtivo.ativo.id_ons}
-            selectedDate={effectiveDate}
-            debouncedPrice={debouncedPriceMwh}
-            priceMwh={priceMwh}
-            horizonIndex={safeHorizon}
-            onClose={() => setSelectedPlantId(null)}
-            onFocusPriceInput={() => priceInputRef.current?.focus()}
-            fallbackAtivo={selectedAtivo}
-            prefersReducedMotion={prefersReducedMotion}
-            className="lg:min-h-0 lg:overflow-y-auto"
-          />
-        )}
-
-        {/* Mobile/Tablet Bottom List + Attribution Footer */}
-        <div className="lg:hidden space-y-2.5">
-          {!selectedAtivo && (
             <TopRiscosList
               ativos={filteredAtivos}
               horizonIndex={safeHorizon}
@@ -357,12 +303,128 @@ export function App() {
               isLoading={portfolioQuery.isPending}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={handleResetFilters}
-              className="max-h-[420px]"
+              className="flex-1 min-h-[240px]"
+            />
+
+            <AttributionFooter health={healthQuery.data} className="px-1" />
+          </aside>
+
+          <main className="relative flex-1 min-h-0">
+            <BrazilMap
+              ativos={filteredAtivos}
+              horizonIndex={safeHorizon}
+              selectedPlantId={selectedPlantId}
+              onSelectPlant={handleSelectPlant}
+              prefersReducedMotion={prefersReducedMotion}
+              precoMwh={priceMwh}
+              isLoading={portfolioQuery.isPending}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={handleResetFilters}
+            />
+
+            <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center">
+              <div className="pointer-events-auto max-w-full">
+                <TimelineBar
+                  horizonIndex={safeHorizon}
+                  onSelectHorizon={handleSelectHorizon}
+                  isPlaying={isPlaying}
+                  onTogglePlay={handleTogglePlay}
+                  prefersReducedMotion={prefersReducedMotion}
+                  dataEmissao={effectiveDate}
+                />
+              </div>
+            </div>
+          </main>
+
+          {selectedAtivo && (
+            <PlantDetail
+              key={selectedAtivo.ativo.id_ons}
+              selectedIdOns={selectedAtivo.ativo.id_ons}
+              selectedDate={effectiveDate}
+              debouncedPrice={debouncedPriceMwh}
+              priceMwh={priceMwh}
+              horizonIndex={safeHorizon}
+              onClose={handleClosePlant}
+              onFocusPriceInput={() => priceInputRef.current?.focus()}
+              fallbackAtivo={selectedAtivo}
+              prefersReducedMotion={prefersReducedMotion}
+              className="min-h-0 overflow-y-auto"
             />
           )}
-          <AttributionFooter health={healthQuery.data} className="px-1" />
         </div>
-      </div>
+      ) : (
+        /* Mobile (<768px) & Tablet (768-1023px): Full-Height Map + Floating Timeline + Draggable Bottom Sheet */
+        <div className="relative flex-1 min-h-0 flex flex-col gap-2">
+          <div className="shrink-0 z-20">{controlsSection}</div>
+
+          <main className="relative flex-1 min-h-0">
+            <BrazilMap
+              ativos={filteredAtivos}
+              horizonIndex={safeHorizon}
+              selectedPlantId={selectedPlantId}
+              onSelectPlant={handleSelectPlant}
+              prefersReducedMotion={prefersReducedMotion}
+              precoMwh={priceMwh}
+              isLoading={portfolioQuery.isPending}
+              hasActiveFilters={hasActiveFilters}
+              onClearFilters={handleResetFilters}
+            />
+
+            <div className="pointer-events-none absolute bottom-[172px] md:bottom-[212px] left-1/2 z-20 flex w-full max-w-[calc(100%-1rem)] -translate-x-1/2 justify-center">
+              <div className="pointer-events-auto max-w-full">
+                <TimelineBar
+                  horizonIndex={safeHorizon}
+                  onSelectHorizon={handleSelectHorizon}
+                  isPlaying={isPlaying}
+                  onTogglePlay={handleTogglePlay}
+                  prefersReducedMotion={prefersReducedMotion}
+                  dataEmissao={effectiveDate}
+                />
+              </div>
+            </div>
+          </main>
+
+          <BottomSheet
+            state={sheetState}
+            onStateChange={setSheetState}
+            title={
+              selectedAtivo
+                ? `Detalhes de ${selectedAtivo.ativo.nome}`
+                : 'Top Riscos (7d)'
+            }
+            prefersReducedMotion={prefersReducedMotion}
+          >
+            {selectedAtivo ? (
+              <PlantDetail
+                key={selectedAtivo.ativo.id_ons}
+                selectedIdOns={selectedAtivo.ativo.id_ons}
+                selectedDate={effectiveDate}
+                debouncedPrice={debouncedPriceMwh}
+                priceMwh={priceMwh}
+                horizonIndex={safeHorizon}
+                onClose={handleClosePlant}
+                onFocusPriceInput={() => priceInputRef.current?.focus()}
+                fallbackAtivo={selectedAtivo}
+                prefersReducedMotion={prefersReducedMotion}
+                className="border-0 bg-transparent p-0 backdrop-blur-none"
+              />
+            ) : (
+              <TopRiscosList
+                ativos={filteredAtivos}
+                horizonIndex={safeHorizon}
+                selectedPlantId={selectedPlantId}
+                onSelectPlant={handleSelectPlant}
+                isLoading={portfolioQuery.isPending}
+                hasActiveFilters={hasActiveFilters}
+                onClearFilters={handleResetFilters}
+                className="border-0 bg-transparent p-0 backdrop-blur-none"
+              />
+            )}
+
+            <AttributionFooter health={healthQuery.data} className="pt-2 px-1" />
+          </BottomSheet>
+        </div>
+      )}
 
       <InfoModal
         isOpen={isInfoOpen}
