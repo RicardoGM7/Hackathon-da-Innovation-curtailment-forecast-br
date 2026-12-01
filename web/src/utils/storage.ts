@@ -1,10 +1,12 @@
 export const PRICE_STORAGE_KEY = 'fullia.preco_mwh';
 
 const VALID_PRICE_INPUT_RE = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+const PT_BR_THOUSANDS_PRICE_RE = /^\d{1,3}(?:\.\d{3})+,\d*$/;
 
 /**
  * Parses a user-entered or persisted R$/MWh string.
- * Supports dot (`.`) and Brazilian comma (`,`) decimal separators.
+ * Supports dot (`.`) and Brazilian comma (`,`) decimal separators,
+ * as well as unambiguous pt-BR thousands + comma decimal strings (e.g., `"1.200,50"`).
  * Returns `null` for empty, non-numeric, `NaN`, `Infinity`, or non-positive (`<= 0`) inputs.
  */
 export function parsePriceInput(raw: string | null | undefined): number | null {
@@ -12,10 +14,19 @@ export function parsePriceInput(raw: string | null | undefined): number | null {
     return null;
   }
   const trimmed = raw.trim();
-  if (!trimmed || !VALID_PRICE_INPUT_RE.test(trimmed)) {
+  if (!trimmed) {
     return null;
   }
-  const normalized = trimmed.replace(',', '.');
+
+  let normalized: string;
+  if (PT_BR_THOUSANDS_PRICE_RE.test(trimmed)) {
+    normalized = trimmed.replace(/\./g, '').replace(',', '.');
+  } else if (VALID_PRICE_INPUT_RE.test(trimmed)) {
+    normalized = trimmed.replace(',', '.');
+  } else {
+    return null;
+  }
+
   const parsed = Number(normalized);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return null;

@@ -37,22 +37,53 @@ export function AttributionFooter({
   );
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container || typeof container.querySelectorAll !== 'function') {
+    return [];
+  }
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter(
+    (el) =>
+      el.getAttribute('aria-hidden') !== 'true' &&
+      !el.hasAttribute('disabled') &&
+      el.tabIndex !== -1,
+  );
+}
+
 export function InfoModal({
   isOpen,
   onClose,
   health,
   returnFocusTo,
 }: InfoModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasOpenRef = useRef(false);
+  const previousFocusRef = useRef<{ focus?: () => void } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
+      if (!wasOpenRef.current && typeof document !== 'undefined') {
+        previousFocusRef.current = document.activeElement as
+          | { focus?: () => void }
+          | null;
+      }
       wasOpenRef.current = true;
-      closeButtonRef.current?.focus();
+      if (closeButtonRef.current) {
+        closeButtonRef.current.focus();
+      } else {
+        const focusables = getFocusableElements(dialogRef.current);
+        (focusables[0] ?? dialogRef.current)?.focus?.();
+      }
     } else if (wasOpenRef.current) {
       wasOpenRef.current = false;
-      returnFocusTo?.current?.focus();
+      const restoreTarget = returnFocusTo?.current ?? previousFocusRef.current;
+      previousFocusRef.current = null;
+      restoreTarget?.focus?.();
     }
   }, [isOpen, returnFocusTo]);
 
@@ -64,6 +95,39 @@ export function InfoModal({
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const dialog = dialogRef.current;
+        if (!dialog) {
+          return;
+        }
+        const focusables = getFocusableElements(dialog);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          dialog.focus();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active =
+          typeof document !== 'undefined' ? document.activeElement : null;
+        const isInside =
+          typeof dialog.contains === 'function'
+            ? dialog.contains(active)
+            : focusables.includes(active as HTMLElement);
+
+        if (event.shiftKey) {
+          if (!isInside || active === first) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!isInside || active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -84,9 +148,11 @@ export function InfoModal({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="info-modal-title"
+        tabIndex={-1}
         className="glass-card w-full max-w-lg rounded-2xl p-5 sm:p-6 text-slate-100 shadow-2xl max-h-[90dvh] overflow-y-auto space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
@@ -164,7 +230,7 @@ export function InfoModal({
                   aria-hidden="true"
                 />
                 <span className={`font-semibold ${RISK_STYLES.medium.textClass}`}>
-                  40% – 69% ({RISK_STYLES.medium.label})
+                  40% a &lt;70% ({RISK_STYLES.medium.label})
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-slate-300">

@@ -75,6 +75,22 @@ export function BrazilMap({
     [ativos, selectedPlantId],
   );
 
+  // Clear or refresh hover tooltip whenever the visible plant list changes
+  useEffect(() => {
+    setHoverState((prev) => {
+      if (!prev) {
+        return null;
+      }
+      const nextItem = ativos.find(
+        (item) => item.ativo.id_ons === prev.item.ativo.id_ons,
+      );
+      if (!nextItem) {
+        return null;
+      }
+      return nextItem === prev.item ? prev : { ...prev, item: nextItem };
+    });
+  }, [ativos]);
+
   // Initialize MapLibre GL + deck.gl MapLibreOverlay (StrictMode-safe)
   useEffect(() => {
     const container = containerRef.current;
@@ -197,7 +213,7 @@ export function BrazilMap({
     }
 
     const maxMwh = computeMaxHorizonMwh(ativos, safeHorizon);
-    const hasSelection = Boolean(selectedPlantId);
+    const hasSelection = Boolean(selectedAtivo);
     const mutableAtivos = [...ativos];
     const selectedData = selectedAtivo ? [selectedAtivo] : [];
 
@@ -285,26 +301,33 @@ export function BrazilMap({
   }, [ativos, safeHorizon, selectedPlantId, selectedAtivo]);
 
   // Smooth flyTo selected plant with ~52° pitch (respecting reduced motion)
-  const selectedCoords = selectedAtivo
-    ? `${selectedAtivo.ativo.id_ons}:${selectedAtivo.ativo.longitude}:${selectedAtivo.ativo.latitude}`
-    : null;
+  const selectedIdOns = selectedAtivo?.ativo.id_ons ?? null;
+  const selectedLng = selectedAtivo?.ativo.longitude ?? null;
+  const selectedLat = selectedAtivo?.ativo.latitude ?? null;
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedAtivo || !selectedCoords) {
+    if (
+      !map ||
+      selectedIdOns === null ||
+      selectedLng === null ||
+      selectedLat === null ||
+      !Number.isFinite(selectedLng) ||
+      !Number.isFinite(selectedLat)
+    ) {
       return;
     }
 
     const reduced = prefersReducedMotionRef.current;
     map.flyTo({
-      center: [selectedAtivo.ativo.longitude, selectedAtivo.ativo.latitude],
+      center: [selectedLng, selectedLat],
       zoom: PLANT_FLY_TO.zoom,
       pitch: PLANT_FLY_TO.pitch,
       bearing: PLANT_FLY_TO.bearing,
       duration: reduced ? 0 : PLANT_FLY_TO.duration,
       animate: !reduced,
     });
-  }, [selectedCoords, selectedAtivo]);
+  }, [selectedIdOns, selectedLng, selectedLat]);
 
   const handleResetView = () => {
     const map = mapRef.current;
@@ -365,7 +388,7 @@ export function BrazilMap({
             onClick={handleResetView}
             aria-label="Centralizar mapa no Brasil"
             title="Centralizar mapa no Brasil"
-            className="glass-pill absolute right-2.5 top-[108px] z-10 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-200 shadow-lg transition hover:border-cyan-400/50 hover:text-cyan-200"
+            className="glass-pill absolute right-2.5 top-[160px] z-10 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-200 shadow-lg transition hover:border-cyan-400/50 hover:text-cyan-200"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>

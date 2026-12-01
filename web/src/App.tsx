@@ -129,9 +129,9 @@ export function App() {
   const selectedAtivo = useMemo(
     () =>
       selectedPlantId
-        ? portfolioAtivos.find((a) => a.ativo.id_ons === selectedPlantId) ?? null
+        ? filteredAtivos.find((a) => a.ativo.id_ons === selectedPlantId) ?? null
         : null,
-    [portfolioAtivos, selectedPlantId],
+    [filteredAtivos, selectedPlantId],
   );
 
   const handlePriceInputChange = (nextRaw: string) => {

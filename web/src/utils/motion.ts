@@ -7,7 +7,7 @@ export function readPrefersReducedMotion(): boolean {
     return false;
   }
   try {
-    return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+    return Boolean(window.matchMedia(REDUCED_MOTION_QUERY)?.matches);
   } catch {
     return false;
   }
@@ -23,14 +23,18 @@ export function usePrefersReducedMotion(): boolean {
       return;
     }
 
-    let mediaQuery: MediaQueryList;
+    let mediaQuery: MediaQueryList | null = null;
     try {
       mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
     } catch {
       return;
     }
 
-    setPrefersReducedMotion(mediaQuery.matches);
+    if (!mediaQuery) {
+      return;
+    }
+
+    setPrefersReducedMotion(Boolean(mediaQuery.matches));
 
     const handleChange = (event: MediaQueryListEvent) => {
       setPrefersReducedMotion(event.matches);

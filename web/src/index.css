@@ -92,6 +92,13 @@ body {
 .maplibregl-ctrl-group button {
   background-color: transparent !important;
   color: #e2e8f0 !important;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
 }
 
 .maplibregl-ctrl-group button + button {

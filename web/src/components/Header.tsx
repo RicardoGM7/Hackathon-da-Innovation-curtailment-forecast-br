@@ -302,7 +302,7 @@ export function Header({
                 placeholder="ex: 180"
                 aria-label="Preço adotado (R$/MWh)"
                 aria-invalid={isPriceInvalid}
-                className={`min-h-[44px] w-28 sm:w-32 rounded-xl border bg-slate-950/65 px-3 pr-9 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none ${
+                className={`min-h-[44px] w-28 sm:w-32 rounded-xl border bg-slate-950/65 pl-3 pr-12 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none ${
                   isPriceInvalid
                     ? 'border-red-400/60 focus:border-red-400'
                     : 'border-slate-400/20 focus:border-cyan-400/60'
