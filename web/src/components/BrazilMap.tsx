@@ -112,6 +112,11 @@ export function BrazilMap({
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
   const [mapZoom, setMapZoom] = useState<number>(BRAZIL_INITIAL_VIEW.zoom);
   const [is3D, setIs3D] = useState<boolean>(true);
+  const [introTowersVisible, setIntroTowersVisible] = useState<boolean>(
+    prefersReducedMotion,
+  );
+  const hasPlayedIntroRef = useRef<boolean>(false);
+  const introCancelledRef = useRef<boolean>(false);
 
   const horizonCount = Math.max(7, ativos[0]?.risco_severo.length ?? 0);
   const safeHorizon = clampHorizonIndex(horizonIndex, horizonCount);
@@ -164,18 +169,26 @@ export function BrazilMap({
     appliedStyleRef.current = initialStyle;
 
     try {
+      const startCinematic = !prefersReducedMotionRef.current;
       map = new maplibregl.Map({
         container,
         style: initialStyle,
-        center: BRAZIL_INITIAL_VIEW.center,
-        zoom: BRAZIL_INITIAL_VIEW.zoom,
-        pitch: BRAZIL_INITIAL_VIEW.pitch,
-        bearing: BRAZIL_INITIAL_VIEW.bearing,
-        minZoom: 2.5,
+        center: startCinematic ? [-46.5, -15.5] : BRAZIL_INITIAL_VIEW.center,
+        zoom: startCinematic ? 2.25 : BRAZIL_INITIAL_VIEW.zoom,
+        pitch: startCinematic ? 0 : BRAZIL_INITIAL_VIEW.pitch,
+        bearing: startCinematic ? -14 : BRAZIL_INITIAL_VIEW.bearing,
+        minZoom: 1.8,
         maxZoom: 13,
         maxPitch: 65,
         attributionControl: false,
       });
+
+      const cancelIntro = () => {
+        introCancelledRef.current = true;
+      };
+      map.on('dragstart', cancelIntro);
+      map.on('wheel', cancelIntro);
+      map.on('touchstart', cancelIntro);
 
       map.addControl(
         new maplibregl.NavigationControl({
@@ -220,6 +233,30 @@ export function BrazilMap({
         setBasemapOffline(false);
         if (themeRef.current === 'light') {
           applyGoogleMapsLightPalette(map);
+        }
+        // Cinematic 3D fly-in from South America overview into tilted 3D Brazil view
+        if (
+          !hasPlayedIntroRef.current &&
+          !introCancelledRef.current &&
+          !prefersReducedMotionRef.current &&
+          map &&
+          typeof map.flyTo === 'function'
+        ) {
+          hasPlayedIntroRef.current = true;
+          const currentMap = map;
+          window.setTimeout(() => {
+            if (!introCancelledRef.current && mapRef.current === currentMap) {
+              currentMap.flyTo({
+                center: BRAZIL_INITIAL_VIEW.center,
+                zoom: BRAZIL_INITIAL_VIEW.zoom,
+                pitch: is3DRef.current ? BRAZIL_INITIAL_VIEW.pitch : 0,
+                bearing: is3DRef.current ? BRAZIL_INITIAL_VIEW.bearing : 0,
+                duration: 3000,
+                curve: 1.35,
+                essential: false,
+              });
+            }
+          }, 120);
         }
       });
 
@@ -307,6 +344,21 @@ export function BrazilMap({
     }
   }, [theme]);
 
+  // Trigger 3D towers rising smoothly from the ground once data arrives
+  useEffect(() => {
+    if (introTowersVisible || ativos.length === 0) {
+      return;
+    }
+    if (prefersReducedMotion) {
+      setIntroTowersVisible(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIntroTowersVisible(true);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [ativos.length, introTowersVisible, prefersReducedMotion]);
+
   // Update deck.gl layers (sleek 3D towers or crisp 2D Google-Maps-style pins + selection rings)
   useEffect(() => {
     const overlay = overlayRef.current;
@@ -352,7 +404,7 @@ export function BrazilMap({
       ? undefined
       : {
           getElevation: {
-            duration: 650,
+            duration: 950,
             easing: easeCubicInOut,
           },
           getFillColor: {
@@ -390,7 +442,9 @@ export function BrazilMap({
             theme === 'dark' ? [34, 211, 238, 120] : [14, 165, 233, 130],
           getPosition: resolvePos,
           getElevation: (d) =>
-            computeColumnElevation(d.mwh_previsto[safeHorizon] ?? 0, maxMwh),
+            introTowersVisible
+              ? computeColumnElevation(d.mwh_previsto[safeHorizon] ?? 0, maxMwh)
+              : 0,
           getFillColor: (d) =>
             buildThemedColumnColor(
               d.risco_severo[safeHorizon] ?? 0,
@@ -401,7 +455,7 @@ export function BrazilMap({
           transitions: columnTransitions,
           updateTriggers: {
             getPosition: [displayPositions],
-            getElevation: [safeHorizon, maxMwh],
+            getElevation: [safeHorizon, maxMwh, introTowersVisible],
             getFillColor: [safeHorizon, selectedPlantId, theme],
           },
           onHover: handleHover,
@@ -487,7 +541,7 @@ export function BrazilMap({
     overlay.setProps({
       layers: [outerGlowRing, innerRing, primaryLayer],
     });
-  }, [ativos, safeHorizon, selectedPlantId, selectedAtivo, mapZoom, displayPositions, is3D, theme, prefersReducedMotion]);
+  }, [ativos, safeHorizon, selectedPlantId, selectedAtivo, mapZoom, displayPositions, is3D, theme, prefersReducedMotion, introTowersVisible]);
 
   // Smooth flyTo selected plant (respecting 2D/3D mode and reduced motion)
   const selectedIdOns = selectedAtivo?.ativo.id_ons ?? null;

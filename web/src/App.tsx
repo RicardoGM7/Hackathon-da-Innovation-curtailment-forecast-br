@@ -427,7 +427,7 @@ export function App() {
       {isDesktop ? (
         <>
           {/* Unified Floating Top Toolbar (Desktop Option 3) */}
-          <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex flex-col gap-2">
+          <div className="pointer-events-none absolute inset-x-4 top-3 z-30 flex flex-col gap-2 animate-intro-down">
             <div className="pointer-events-auto">
               <Header
                 health={healthQuery.data}
@@ -475,7 +475,7 @@ export function App() {
 
           {/* Top-Left Stack: Fellix AI + Fellix Ensina (above Ranking / KPI Card) */}
           <div
-            className={`pointer-events-none absolute left-4 top-[76px] z-20 flex flex-col gap-2.5 ${
+            className={`pointer-events-none absolute left-4 top-[76px] z-20 flex flex-col gap-2.5 animate-intro-left ${
               isChatOpen
                 ? 'w-[320px] xl:w-[345px] bottom-[126px]'
                 : 'items-start'
@@ -518,7 +518,7 @@ export function App() {
           </div>
 
           {/* Bottom-Left Compact KPI Card + On-Demand Ranking Drawer (Desktop Option 3) */}
-          <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex w-[320px] xl:w-[345px] max-h-[calc(100dvh-165px)] flex-col justify-end gap-2.5">
+          <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex w-[320px] xl:w-[345px] max-h-[calc(100dvh-165px)] flex-col justify-end gap-2.5 animate-intro-up">
             {isRankingOpen && (
               <TopRiscosList
                 ativos={filteredAtivos}
@@ -629,7 +629,7 @@ export function App() {
 
           {/* Floating Bottom-Center Timeline Pill */}
           <div
-            className={`pointer-events-none absolute bottom-4 z-20 flex justify-center transition-all ${
+            className={`pointer-events-none absolute bottom-4 z-20 flex justify-center transition-all animate-intro-up ${
               selectedAtivo
                 ? 'left-[calc(50%-20px)] max-w-[calc(100%-46rem)] -translate-x-1/2'
                 : 'left-1/2 max-w-[calc(100%-26rem)] -translate-x-1/2'
