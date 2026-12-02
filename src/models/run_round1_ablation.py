@@ -124,7 +124,17 @@ def fit_logreg_weighted(num_cols: list[str], tr: pd.DataFrame, y_tr: np.ndarray,
     return p_cal, p_te
 
 
-def fit_vol_weighted(X_tr, X_es, X_te, tr: pd.DataFrame, va_es: pd.DataFrame, te: pd.DataFrame, p_te_houve: np.ndarray, half_life: float | None = None) -> dict:
+def fit_vol_weighted(
+    X_tr,
+    X_es,
+    X_te,
+    tr: pd.DataFrame,
+    va_es: pd.DataFrame,
+    te: pd.DataFrame,
+    p_te_houve: np.ndarray,
+    half_life: float | None = None,
+    return_preds: bool = False,
+):
     y_tr, y_es, y_te = tr["y_corte_mwh"].to_numpy(float), va_es["y_corte_mwh"].to_numpy(float), te["y_corte_mwh"].to_numpy(float)
     m_pos_tr, m_pos_es = y_tr > 0.0, y_es > 0.0
     w_pos = decay_weights(tr.loc[m_pos_tr, "data_alvo"], half_life)
@@ -140,11 +150,14 @@ def fit_vol_weighted(X_tr, X_es, X_te, tr: pd.DataFrame, va_es: pd.DataFrame, te
     )
     pred = np.clip(p_te_houve, 0.0, 1.0) * np.clip(reg.predict(X_te), 0.0, None)
     m_d1 = te["horizonte"].to_numpy() == 1
-    return {
+    metrics = {
         "mae_mwh": round(float(mean_absolute_error(y_te, pred)), 2),
         "rmse_mwh": round(float(root_mean_squared_error(y_te, pred)), 2),
         "erro_d1_pct": round(float((pred[m_d1].sum() - y_te[m_d1].sum()) / max(y_te[m_d1].sum(), 1.0) * 100.0), 2),
     }
+    if return_preds:
+        return metrics, pred
+    return metrics
 
 
 def eval_horizon_thresholds(va_cal: pd.DataFrame, y_cal: np.ndarray, p_cal: np.ndarray, te: pd.DataFrame, y_te: np.ndarray, p_te: np.ndarray, target_recall: float = 0.70) -> dict:

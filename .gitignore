@@ -21,6 +21,8 @@ data/processed/*
 catboost_info/
 *.pkl
 *.joblib
+!data/serving/v4_inference_bundle.joblib
+reports/v4_holdout_preds_*.parquet
 *.model
 *.txt.tmp
 .DS_Store

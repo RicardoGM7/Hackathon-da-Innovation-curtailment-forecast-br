@@ -38,7 +38,8 @@ import {
   formatNumberPtBr,
   formatPercent,
 } from '../utils/format';
-import { clampHorizonIndex } from '../utils/map';
+import { clampHorizonIndex, formatHorizonLabel } from '../utils/map';
+import type { ThemeMode } from '../utils/theme';
 import { ShapDrivers } from './ShapDrivers';
 import { ApiErrorBanner } from './StatusStates';
 
@@ -78,6 +79,7 @@ export interface PlantDetailProps {
   onFocusPriceInput?: () => void;
   fallbackAtivo?: PortfolioAtivoItem | null;
   prefersReducedMotion?: boolean;
+  theme?: ThemeMode;
   className?: string;
 }
 
@@ -90,8 +92,10 @@ export function resolveSelectedDia(
   if (!Array.isArray(dias) || dias.length === 0) {
     return null;
   }
-  const safeHorizon = clampHorizonIndex(horizonIndex);
-  return dias.find((d) => d.horizonte === safeHorizon + 1) ?? null;
+  const hasToday = dias.some((d) => d.horizonte === 0);
+  const safeHorizon = clampHorizonIndex(horizonIndex, hasToday ? 8 : 7);
+  const targetHorizonte = hasToday ? safeHorizon : safeHorizon + 1;
+  return dias.find((d) => d.horizonte === targetHorizonte) ?? null;
 }
 
 export function buildChartData(
@@ -101,7 +105,9 @@ export function buildChartData(
   if (!Array.isArray(dias) || dias.length === 0) {
     return [];
   }
-  const safeHorizon = clampHorizonIndex(horizonIndex);
+  const hasToday = dias.some((d) => d.horizonte === 0);
+  const safeHorizon = clampHorizonIndex(horizonIndex, hasToday ? 8 : 7);
+  const targetHorizonte = hasToday ? safeHorizon : safeHorizon + 1;
   return [...dias]
     .sort((a, b) => a.horizonte - b.horizonte)
     .map((dia) => {
@@ -124,13 +130,13 @@ export function buildChartData(
 
       return {
         horizonte: dia.horizonte,
-        label: `D+${dia.horizonte}`,
+        label: formatHorizonLabel(dia.horizonte),
         weekday: getWeekdayPtBr(dia.data_alvo),
         dataAlvo: dia.data_alvo,
         mwhPrevisto,
         riscoPct: Math.round(probSevero * 100),
         alerta: dia.alerta === true,
-        isActiveDay: dia.horizonte === safeHorizon + 1,
+        isActiveDay: dia.horizonte === targetHorizonte,
         observadoMwh,
         houveCorte: dia.observado?.houve_corte ?? null,
       };
@@ -158,7 +164,6 @@ export function computeCauseBreakdown(
     };
   }
 
-  // Largest-remainder rounding guarantees displayed integer percentages sum to 100
   const exactItems = sanitized.map((item, idx) => {
     const exact = (item.value / sum) * 100;
     const floored = Math.floor(exact);
@@ -203,18 +208,21 @@ function formatFonteDisplay(fonte: string): {
   if (norm === 'SOLAR') {
     return {
       label: 'Solar',
-      badgeClass: 'border-amber-400/40 bg-amber-400/15 text-amber-200',
+      badgeClass:
+        'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200',
     };
   }
   if (norm === 'EOLICA') {
     return {
       label: 'Eólica',
-      badgeClass: 'border-cyan-400/40 bg-cyan-400/15 text-cyan-200',
+      badgeClass:
+        'border-sky-500/35 bg-sky-500/12 text-sky-800 dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-200',
     };
   }
   return {
     label: fonte,
-    badgeClass: 'border-slate-400/30 bg-slate-800/70 text-slate-200',
+    badgeClass:
+      'border-slate-900/12 bg-slate-100 text-slate-700 dark:border-slate-400/30 dark:bg-slate-800/70 dark:text-slate-200',
   };
 }
 
@@ -243,19 +251,19 @@ export function PlantChartTooltip({
 
   return (
     <div className="glass-card rounded-xl px-3 py-2 text-[11px] shadow-xl space-y-1">
-      <p className="font-semibold text-slate-100">
+      <p className="font-semibold text-slate-900 dark:text-slate-100">
         {point.label}
         {dateLabel ? ` (${dateLabel})` : ''}
       </p>
-      <p className="text-slate-200 tabular-nums">
+      <p className="text-slate-700 dark:text-slate-200 tabular-nums">
         Previsto: <span className="font-semibold">{formatMwh(point.mwhPrevisto)}</span>
       </p>
-      <p className="text-amber-300 tabular-nums">
+      <p className="text-amber-600 dark:text-amber-300 tabular-nums">
         Risco severo: <span className="font-semibold">{point.riscoPct}%</span>
         {point.alerta ? ' · Alerta' : ''}
       </p>
       {showObservado && (
-        <p className="text-cyan-300 tabular-nums">
+        <p className="text-sky-700 dark:text-cyan-300 tabular-nums">
           Observado:{' '}
           <span className="font-semibold">
             {point.observadoMwh !== null && Number.isFinite(point.observadoMwh)
@@ -276,13 +284,13 @@ function PlantDetailSkeleton() {
       className="space-y-3 animate-pulse"
     >
       <div className="grid grid-cols-3 gap-2">
-        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
-        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
-        <div className="h-[70px] rounded-xl border border-slate-400/10 bg-slate-800/65" />
+        <div className="h-[70px] rounded-xl border border-slate-900/5 bg-slate-200/70 dark:border-slate-400/10 dark:bg-slate-800/65" />
+        <div className="h-[70px] rounded-xl border border-slate-900/5 bg-slate-200/70 dark:border-slate-400/10 dark:bg-slate-800/65" />
+        <div className="h-[70px] rounded-xl border border-slate-900/5 bg-slate-200/70 dark:border-slate-400/10 dark:bg-slate-800/65" />
       </div>
-      <div className="h-[250px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
-      <div className="h-[74px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
-      <div className="h-[118px] rounded-xl border border-slate-400/10 bg-slate-800/60" />
+      <div className="h-[250px] rounded-xl border border-slate-900/5 bg-slate-200/65 dark:border-slate-400/10 dark:bg-slate-800/60" />
+      <div className="h-[74px] rounded-xl border border-slate-900/5 bg-slate-200/65 dark:border-slate-400/10 dark:bg-slate-800/60" />
+      <div className="h-[118px] rounded-xl border border-slate-900/5 bg-slate-200/65 dark:border-slate-400/10 dark:bg-slate-800/60" />
     </div>
   );
 }
@@ -297,6 +305,7 @@ export function PlantDetail({
   onFocusPriceInput,
   fallbackAtivo,
   prefersReducedMotion = false,
+  theme = 'light',
   className = '',
 }: PlantDetailProps) {
   const [showObservado, setShowObservado] = useState(false);
@@ -335,7 +344,13 @@ export function PlantDetail({
       : null;
   const effectiveData = previsaoQuery.data ?? matchedRetained;
 
-  const safeHorizon = clampHorizonIndex(horizonIndex);
+  const includesToday = Boolean(effectiveData?.dias.some((d) => d.horizonte === 0));
+  const diasCount = Math.max(
+    includesToday ? 8 : 7,
+    effectiveData?.dias.length ?? 0,
+    fallbackAtivo?.risco_severo.length ?? 0,
+  );
+  const safeHorizon = clampHorizonIndex(horizonIndex, diasCount);
 
   const chartData = useMemo(
     () => (effectiveData ? buildChartData(effectiveData.dias, safeHorizon) : []),
@@ -392,16 +407,30 @@ export function PlantDetail({
     (point) => point.observadoMwh !== null,
   ).length;
 
-  const shapDrivers = selectedDia
-    ? getMockShapDrivers({
-        idOns: displayAtivo?.id_ons ?? selectedIdOns,
-        fonte: displayAtivo?.fonte ?? 'SOLAR',
-        subsistema: displayAtivo?.subsistema ?? 'NE',
-        horizonte: selectedDia.horizonte,
-        probCorteSevero: selectedDia.prob_corte_severo,
-        dataAlvo: selectedDia.data_alvo,
-      })
-    : [];
+  const hasRealDrivers =
+    Array.isArray(selectedDia?.drivers) && selectedDia.drivers.length > 0;
+
+  const shapDrivers = hasRealDrivers
+    ? selectedDia!.drivers!
+    : selectedDia
+      ? getMockShapDrivers({
+          idOns: displayAtivo?.id_ons ?? selectedIdOns,
+          fonte: displayAtivo?.fonte ?? 'SOLAR',
+          subsistema: displayAtivo?.subsistema ?? 'NE',
+          horizonte: selectedDia.horizonte,
+          probCorteSevero: selectedDia.prob_corte_severo,
+          dataAlvo: selectedDia.data_alvo,
+        })
+      : [];
+
+  const isDark = theme === 'dark';
+  const gridStroke = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+  const axisTickColor = isDark ? '#94A3B8' : '#64748B';
+  const riskTickColor = isDark ? '#FBBF24' : '#D97706';
+  const normalBarColor = isDark ? '#475569' : '#94A3B8';
+  const alertBarColor = isDark ? RISK_STYLES.high.hex : '#EF4444';
+  const activeStrokeColor = isDark ? '#22D3EE' : '#0284C7';
+  const obsLineColor = isDark ? '#22D3EE' : '#0284C7';
 
   return (
     <aside
@@ -411,11 +440,11 @@ export function PlantDetail({
       {/* Header */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 space-y-1.5">
-          <h2 className="text-base font-semibold leading-snug text-slate-50">
+          <h2 className="text-base font-semibold leading-snug text-slate-900 dark:text-slate-50">
             {plantTitle}
           </h2>
           {displayAtivo && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
               {fonteDisplay && (
                 <span
                   className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${fonteDisplay.badgeClass}`}
@@ -423,16 +452,16 @@ export function PlantDetail({
                   {fonteDisplay.label}
                 </span>
               )}
-              <span aria-hidden="true" className="text-slate-500">
+              <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
                 ·
               </span>
-              <span className="font-medium text-slate-200">
+              <span className="font-medium text-slate-800 dark:text-slate-200">
                 {displayAtivo.estado}
               </span>
-              <span aria-hidden="true" className="text-slate-500">
+              <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">
                 ·
               </span>
-              <span className="tabular-nums text-slate-300">
+              <span className="tabular-nums text-slate-600 dark:text-slate-300">
                 {formatMw(displayAtivo.potencia_mw)}
               </span>
             </div>
@@ -443,7 +472,7 @@ export function PlantDetail({
           type="button"
           onClick={onClose}
           aria-label="Fechar detalhes da usina"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-400/20 bg-slate-900/60 text-slate-300 transition hover:border-cyan-400/40 hover:text-white focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-slate-900/12 bg-slate-50 text-slate-600 transition hover:border-sky-500/40 hover:text-slate-950 dark:border-slate-400/20 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -473,51 +502,44 @@ export function PlantDetail({
               className={`rounded-xl border px-2 py-2.5 flex flex-col justify-center ${
                 selectedDia
                   ? `${riskStyle.bgClass} ${riskStyle.borderClass}`
-                  : 'border-slate-400/15 bg-slate-950/50'
+                  : 'border-slate-900/10 bg-slate-50 dark:border-slate-400/15 dark:bg-slate-950/50'
               }`}
-              style={
-                selectedDia
-                  ? {
-                      backgroundColor: `rgba(${riskStyle.rgb.join(', ')}, 0.15)`,
-                      borderColor: `rgba(${riskStyle.rgb.join(', ')}, 0.45)`,
-                    }
-                  : undefined
-              }
             >
               <p
                 className={`text-base sm:text-lg font-bold tabular-nums ${
-                  selectedDia ? riskStyle.textClass : 'text-slate-300'
+                  selectedDia ? riskStyle.textClass : 'text-slate-600 dark:text-slate-300'
                 }`}
-                style={selectedDia ? { color: riskStyle.hex } : undefined}
               >
                 {selectedDia ? formatPercent(selectedDia.prob_corte_severo) : '—'}
               </p>
-              <p className="text-[11px] font-medium text-slate-200">
-                Risco D+{safeHorizon + 1}
+              <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                Risco {selectedDia ? formatHorizonLabel(selectedDia.horizonte) : formatHorizonLabel(includesToday ? safeHorizon : safeHorizon + 1)}
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-400/15 bg-slate-950/50 px-2 py-2.5 flex flex-col justify-center">
-              <p className="text-sm sm:text-base font-bold tabular-nums text-slate-50">
+            <div className="rounded-xl border border-slate-900/10 bg-slate-50/90 px-2 py-2.5 flex flex-col justify-center dark:border-slate-400/15 dark:bg-slate-950/50">
+              <p className="text-sm sm:text-base font-bold tabular-nums text-slate-900 dark:text-slate-50">
                 {selectedDia ? formatMwh(selectedDia.mwh_previsto) : '—'}
               </p>
-              <p className="text-[11px] text-slate-400">Volume (MWh)</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Volume (MWh)</p>
             </div>
 
-            <div className="rounded-xl border border-slate-400/15 bg-slate-950/50 px-2 py-2 flex flex-col justify-center">
+            <div className="rounded-xl border border-slate-900/10 bg-slate-50/90 px-2 py-2 flex flex-col justify-center dark:border-slate-400/15 dark:bg-slate-950/50">
               {effectivePrice !== null ? (
                 <>
                   <p
                     className={`text-sm sm:text-base font-bold tabular-nums truncate ${
-                      lossReais !== null ? 'text-cyan-300' : 'text-slate-300'
+                      lossReais !== null
+                        ? 'text-sky-700 dark:text-cyan-300'
+                        : 'text-slate-500 dark:text-slate-300'
                     }`}
                   >
                     {lossReais !== null ? formatCompactBrl(lossReais) : '—'}
                   </p>
-                  <p className="text-[10px] font-medium text-slate-300">
+                  <p className="text-[10px] font-medium text-slate-700 dark:text-slate-300">
                     Impacto (estimativa)
                   </p>
-                  <p className="text-[10px] text-slate-400 truncate tabular-nums">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
                     Estimativa · R$ {formattedPrice}/MWh
                   </p>
                 </>
@@ -527,16 +549,16 @@ export function PlantDetail({
                     <button
                       type="button"
                       onClick={onFocusPriceInput}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-1 text-xs font-semibold text-amber-300 underline decoration-amber-300/60 underline-offset-2 transition hover:text-amber-200 focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-1 text-xs font-semibold text-amber-700 underline decoration-amber-600/60 underline-offset-2 transition hover:text-amber-800 dark:text-amber-300 dark:decoration-amber-300/60 dark:hover:text-amber-200 focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2"
                     >
                       informe o preço
                     </button>
                   ) : (
-                    <p className="text-xs font-semibold text-amber-300">
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
                       informe o preço
                     </p>
                   )}
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     Impacto (estimativa)
                   </p>
                 </>
@@ -547,30 +569,32 @@ export function PlantDetail({
           {/* 7-Day Forecast Recharts Section */}
           <section
             aria-label="Gráfico Previsão 7 Dias"
-            className="rounded-xl border border-slate-400/15 bg-slate-950/45 p-3 space-y-2"
+            className="rounded-xl border border-slate-900/10 bg-slate-50/85 p-3 space-y-2 dark:border-slate-400/15 dark:bg-slate-950/45"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-100">
-                Previsão 7 Dias (D+1 a D+7)
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {includesToday
+                  ? 'Previsão (Hoje a D+7)'
+                  : 'Previsão 7 Dias (D+1 a D+7)'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowObservado((prev) => !prev)}
                 aria-pressed={showObservado}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 ${
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2 ${
                   showObservado
-                    ? 'border-cyan-400/60 bg-cyan-400/15 text-cyan-200'
-                    : 'border-slate-400/20 bg-slate-900/60 text-slate-300 hover:border-slate-400/40 hover:text-white'
+                    ? 'border-sky-500 bg-sky-500/15 text-sky-800 dark:border-cyan-400/60 dark:bg-cyan-400/15 dark:text-cyan-200'
+                    : 'border-slate-900/12 bg-white text-slate-700 hover:border-slate-900/30 hover:text-slate-950 dark:border-slate-400/20 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-slate-400/40 dark:hover:text-white'
                 }`}
               >
                 <span>Mostrar observado</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="h-2 w-2 rounded-sm bg-slate-500"
+                  className="h-2 w-2 rounded-sm bg-slate-400 dark:bg-slate-500"
                   aria-hidden="true"
                 />
                 MWh previsto
@@ -590,9 +614,9 @@ export function PlantDetail({
                 Risco %
               </span>
               {showObservado && (
-                <span className="inline-flex items-center gap-1.5 text-cyan-300">
+                <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-cyan-300">
                   <span
-                    className="h-2 w-2 rounded-full bg-cyan-400"
+                    className="h-2 w-2 rounded-full bg-sky-600 dark:bg-cyan-400"
                     aria-hidden="true"
                   />
                   Observado (MWh)
@@ -613,20 +637,20 @@ export function PlantDetail({
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke="rgba(148, 163, 184, 0.14)"
+                      stroke={gridStroke}
                       vertical={false}
                     />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: '#94A3B8', fontSize: 11 }}
-                      axisLine={{ stroke: 'rgba(148, 163, 184, 0.2)' }}
+                      tick={{ fill: axisTickColor, fontSize: 11 }}
+                      axisLine={{ stroke: gridStroke }}
                       tickLine={false}
                     />
                     <YAxis
                       yAxisId="mwh"
                       orientation="left"
                       width={50}
-                      tick={{ fill: '#94A3B8', fontSize: 10 }}
+                      tick={{ fill: axisTickColor, fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v: number) =>
@@ -640,7 +664,7 @@ export function PlantDetail({
                       orientation="right"
                       domain={[0, 100]}
                       width={36}
-                      tick={{ fill: '#FBBF24', fontSize: 10 }}
+                      tick={{ fill: riskTickColor, fontSize: 10 }}
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v: number) => `${v}%`}
@@ -648,7 +672,7 @@ export function PlantDetail({
                     <ReferenceLine
                       yAxisId="risk"
                       y={70}
-                      stroke={RISK_STYLES.high.hex}
+                      stroke={alertBarColor}
                       strokeDasharray="4 4"
                       strokeOpacity={0.55}
                     />
@@ -668,9 +692,9 @@ export function PlantDetail({
                       {chartData.map((entry) => (
                         <Cell
                           key={`bar-${entry.horizonte}`}
-                          fill={entry.alerta ? RISK_STYLES.high.hex : '#475569'}
+                          fill={entry.alerta ? alertBarColor : normalBarColor}
                           fillOpacity={entry.isActiveDay ? 1 : 0.72}
-                          stroke={entry.isActiveDay ? '#22D3EE' : 'none'}
+                          stroke={entry.isActiveDay ? activeStrokeColor : 'none'}
                           strokeWidth={entry.isActiveDay ? 2 : 0}
                         />
                       ))}
@@ -680,9 +704,9 @@ export function PlantDetail({
                       type="monotone"
                       dataKey="riscoPct"
                       name="Risco %"
-                      stroke={RISK_STYLES.medium.hex}
+                      stroke={isDark ? RISK_STYLES.medium.hex : '#D97706'}
                       strokeWidth={2}
-                      dot={{ r: 2.5, fill: RISK_STYLES.medium.hex }}
+                      dot={{ r: 2.5, fill: isDark ? RISK_STYLES.medium.hex : '#D97706' }}
                       activeDot={{ r: 4.5 }}
                       isAnimationActive={!prefersReducedMotion}
                     />
@@ -692,12 +716,12 @@ export function PlantDetail({
                         type="monotone"
                         dataKey="observadoMwh"
                         name="Observado (MWh)"
-                        stroke="#22D3EE"
+                        stroke={obsLineColor}
                         strokeWidth={2.5}
                         dot={{
                           r: 3.5,
-                          fill: '#22D3EE',
-                          stroke: '#050C1A',
+                          fill: obsLineColor,
+                          stroke: isDark ? '#050C1A' : '#FFFFFF',
                           strokeWidth: 1.5,
                         }}
                         activeDot={{ r: 5 }}
@@ -709,20 +733,20 @@ export function PlantDetail({
                 </ResponsiveContainer>
               </div>
             ) : (
-              <p className="py-6 text-center text-xs text-slate-400">
+              <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 Sem dados de previsão disponíveis para esta emissão.
               </p>
             )}
 
             {showObservado && chartData.length > 0 && observedCount === 0 && (
-              <p role="status" className="text-[11px] text-amber-200/90">
+              <p role="status" className="text-[11px] text-amber-700 dark:text-amber-200/90">
                 Sem dados observados disponíveis para esta emissão.
               </p>
             )}
             {showObservado &&
               observedCount > 0 &&
               observedCount < chartData.length && (
-                <p role="status" className="text-[11px] text-slate-400">
+                <p role="status" className="text-[11px] text-slate-500 dark:text-slate-400">
                   Observado exibido apenas para os dias já realizados.
                 </p>
               )}
@@ -731,15 +755,15 @@ export function PlantDetail({
           {/* Causa Provável */}
           <section
             aria-label="Causa provável do corte"
-            className="rounded-xl border border-slate-400/15 bg-slate-950/45 p-3 space-y-2.5"
+            className="rounded-xl border border-slate-900/10 bg-slate-50/85 p-3 space-y-2.5 dark:border-slate-400/15 dark:bg-slate-950/45"
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-100">
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Causa provável
               </h3>
               {predominantCause && (
                 <span
-                  className={`rounded-full border border-slate-400/20 bg-slate-900/70 px-2 py-0.5 text-[10px] font-semibold ${predominantCause.textClass}`}
+                  className={`rounded-full border border-slate-900/10 bg-white px-2 py-0.5 text-[10px] font-semibold dark:border-slate-400/20 dark:bg-slate-900/70 ${predominantCause.textClass}`}
                 >
                   Predominante: {predominantCause.code}
                 </span>
@@ -753,7 +777,7 @@ export function PlantDetail({
                   aria-label={`Distribuição de causas: ${causeBreakdown.items
                     .map((item) => `${item.code} ${item.pct}%`)
                     .join(', ')}`}
-                  className="flex h-6 w-full overflow-hidden rounded-lg bg-slate-900/80"
+                  className="flex h-6 w-full overflow-hidden rounded-lg bg-slate-200/80 dark:bg-slate-900/80"
                 >
                   {causeBreakdown.items
                     .filter((item) => item.pct > 0)
@@ -782,7 +806,7 @@ export function PlantDetail({
                         className={`h-2.5 w-2.5 shrink-0 rounded-sm ${item.style.bgClass}`}
                         aria-hidden="true"
                       />
-                      <span className="truncate text-slate-300">
+                      <span className="truncate text-slate-600 dark:text-slate-300">
                         <strong className={item.style.textClass}>
                           {item.code}
                         </strong>{' '}
@@ -793,14 +817,14 @@ export function PlantDetail({
                 </div>
               </>
             ) : (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Distribuição detalhada de causas indisponível para este dia.
               </p>
             )}
           </section>
 
-          {/* SHAP Drivers ("Ilustrativo") */}
-          <ShapDrivers drivers={shapDrivers} />
+          {/* SHAP Drivers (Real TreeSHAP quando retornado pela API; fallback ilustrativo caso ausente) */}
+          <ShapDrivers drivers={shapDrivers} isIllustrative={!hasRealDrivers} />
         </div>
       )}
     </aside>

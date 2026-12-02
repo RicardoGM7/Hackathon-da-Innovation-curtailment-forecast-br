@@ -48,6 +48,11 @@ export interface ObservadoInfo {
   causa: string | null;
 }
 
+export interface ShapDriver {
+  rotulo: string;
+  impacto: number;
+}
+
 export interface PrevisaoDia {
   data_alvo: string;
   horizonte: number;
@@ -59,6 +64,7 @@ export interface PrevisaoDia {
   causas: CausasDistribuicao;
   causa_provavel: string;
   observado: ObservadoInfo | null;
+  drivers?: ShapDriver[] | null;
 }
 
 export interface PrevisaoResponse {

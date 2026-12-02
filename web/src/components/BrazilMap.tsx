@@ -4,18 +4,25 @@ import maplibregl from 'maplibre-gl';
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import { ColumnLayer, ScatterplotLayer } from '@deck.gl/layers';
 import type { PickingInfo } from '@deck.gl/core';
-import { RotateCcw } from 'lucide-react';
+import { Layers, Moon, RotateCcw, Sun } from 'lucide-react';
 import type { PortfolioAtivoItem } from '../api/types';
 import {
   BRAZIL_INITIAL_VIEW,
-  CARTO_DARK_MATTER_STYLE,
+  CARTO_VOYAGER_STYLE,
+  GOOGLE_MAPS_LIGHT_STYLE,
   PLANT_FLY_TO,
+  applyGoogleMapsLightPalette,
   buildColumnFillColor,
+  buildDisplayPositions,
   clampHorizonIndex,
   computeColumnElevation,
-  computeMaxHorizonMwh,
+  computeColumnRadiusMeters,
+  computeElevationScale,
+  computePortfolioMax7dMwh,
   getHoverTooltipData,
+  getMapStyleUrl,
 } from '../utils/map';
+import type { ThemeMode } from '../utils/theme';
 import {
   EmptyFilterState,
   MapLoadingOverlay,
@@ -29,6 +36,10 @@ export interface BrazilMapProps {
   onSelectPlant: (idOns: string) => void;
   prefersReducedMotion: boolean;
   precoMwh: number | null;
+  theme?: ThemeMode;
+  onToggleTheme?: () => void;
+  mobileCleanOverlay?: boolean;
+  hideMobileFabs?: boolean;
   isLoading?: boolean;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
@@ -40,6 +51,30 @@ interface HoverState {
   y: number;
 }
 
+function easeCubicInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function buildThemedColumnColor(
+  riscoSevero: number,
+  isSelected: boolean,
+  hasSelection: boolean,
+  theme: ThemeMode,
+): [number, number, number, number] {
+  if (theme === 'dark') {
+    return buildColumnFillColor(riscoSevero, isSelected, hasSelection);
+  }
+  // Slightly richer saturation on crisp bright Daylight basemap
+  let rgb: [number, number, number] = [14, 165, 233]; // sky-500 (low)
+  if (riscoSevero >= 0.7) {
+    rgb = [239, 68, 68]; // red-500 (high)
+  } else if (riscoSevero >= 0.4) {
+    rgb = [245, 158, 11]; // amber-500 (medium)
+  }
+  const alpha = isSelected ? 255 : hasSelection ? 145 : 236;
+  return [rgb[0], rgb[1], rgb[2], alpha];
+}
+
 export function BrazilMap({
   ativos,
   horizonIndex,
@@ -47,6 +82,10 @@ export function BrazilMap({
   onSelectPlant,
   prefersReducedMotion,
   precoMwh,
+  theme = 'light',
+  onToggleTheme,
+  mobileCleanOverlay = false,
+  hideMobileFabs = false,
   isLoading = false,
   hasActiveFilters = false,
   onClearFilters,
@@ -54,6 +93,7 @@ export function BrazilMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapLibreOverlay | null>(null);
+  const appliedStyleRef = useRef<string>(getMapStyleUrl(theme));
 
   const onSelectPlantRef = useRef(onSelectPlant);
   onSelectPlantRef.current = onSelectPlant;
@@ -61,11 +101,25 @@ export function BrazilMap({
   const prefersReducedMotionRef = useRef(prefersReducedMotion);
   prefersReducedMotionRef.current = prefersReducedMotion;
 
+  const themeRef = useRef<ThemeMode>(theme);
+  themeRef.current = theme;
+
+  const mobileCleanOverlayRef = useRef<boolean>(mobileCleanOverlay);
+  mobileCleanOverlayRef.current = mobileCleanOverlay;
+
   const [webglError, setWebglError] = useState<string | null>(null);
   const [basemapOffline, setBasemapOffline] = useState(false);
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
+  const [mapZoom, setMapZoom] = useState<number>(BRAZIL_INITIAL_VIEW.zoom);
+  const [is3D, setIs3D] = useState<boolean>(true);
 
-  const safeHorizon = clampHorizonIndex(horizonIndex);
+  const horizonCount = Math.max(7, ativos[0]?.risco_severo.length ?? 0);
+  const safeHorizon = clampHorizonIndex(horizonIndex, horizonCount);
+
+  const displayPositions = useMemo(
+    () => buildDisplayPositions(ativos),
+    [ativos],
+  );
 
   const selectedAtivo = useMemo(
     () =>
@@ -74,6 +128,11 @@ export function BrazilMap({
         : null,
     [ativos, selectedPlantId],
   );
+
+  // Dismiss hover tooltip when switching to mobile mode or selecting a plant
+  useEffect(() => {
+    setHoverState(null);
+  }, [mobileCleanOverlay, selectedPlantId]);
 
   // Clear or refresh hover tooltip whenever the visible plant list changes
   useEffect(() => {
@@ -101,11 +160,13 @@ export function BrazilMap({
     let map: maplibregl.Map | null = null;
     let overlay: MapLibreOverlay | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    const initialStyle = getMapStyleUrl(theme);
+    appliedStyleRef.current = initialStyle;
 
     try {
       map = new maplibregl.Map({
         container,
-        style: CARTO_DARK_MATTER_STYLE,
+        style: initialStyle,
         center: BRAZIL_INITIAL_VIEW.center,
         zoom: BRAZIL_INITIAL_VIEW.zoom,
         pitch: BRAZIL_INITIAL_VIEW.pitch,
@@ -141,11 +202,38 @@ export function BrazilMap({
           setWebglError(message);
           return;
         }
+        // Fallback smoothly to Carto Voyager if OpenFreeMap fails to load in light mode
+        if (
+          themeRef.current === 'light' &&
+          appliedStyleRef.current === GOOGLE_MAPS_LIGHT_STYLE &&
+          map &&
+          typeof map.setStyle === 'function'
+        ) {
+          appliedStyleRef.current = CARTO_VOYAGER_STYLE;
+          map.setStyle(CARTO_VOYAGER_STYLE);
+          return;
+        }
         setBasemapOffline(true);
       });
 
       map.on('load', () => {
         setBasemapOffline(false);
+        if (themeRef.current === 'light') {
+          applyGoogleMapsLightPalette(map);
+        }
+      });
+
+      map.on('style.load', () => {
+        if (themeRef.current === 'light') {
+          applyGoogleMapsLightPalette(map);
+        }
+      });
+
+      map.on('zoom', () => {
+        if (map && typeof map.getZoom === 'function') {
+          const quantized = Math.round(map.getZoom() * 4) / 4;
+          setMapZoom((prev) => (prev === quantized ? prev : quantized));
+        }
       });
 
       if (typeof ResizeObserver !== 'undefined') {
@@ -203,63 +291,161 @@ export function BrazilMap({
       overlayRef.current = null;
       mapRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update deck.gl 2.5D ColumnLayer + selection ring ScatterplotLayer
+  // Swap Carto Voyager (Daylight Google Maps style) <-> Carto Dark Matter (Black map) on theme switch
+  useEffect(() => {
+    const map = mapRef.current;
+    const nextStyle = getMapStyleUrl(theme);
+    if (!map || appliedStyleRef.current === nextStyle) {
+      return;
+    }
+    appliedStyleRef.current = nextStyle;
+    if (typeof map.setStyle === 'function') {
+      map.setStyle(nextStyle);
+    }
+  }, [theme]);
+
+  // Update deck.gl layers (sleek 3D towers or crisp 2D Google-Maps-style pins + selection rings)
   useEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay) {
       return;
     }
 
-    const maxMwh = computeMaxHorizonMwh(ativos, safeHorizon);
+    const maxMwh = computePortfolioMax7dMwh(ativos);
     const hasSelection = Boolean(selectedAtivo);
     const mutableAtivos = [...ativos];
     const selectedData = selectedAtivo ? [selectedAtivo] : [];
+    const columnRadius = computeColumnRadiusMeters(mapZoom);
+    const elevationScale = computeElevationScale(mapZoom);
+    const resolvePos = (d: PortfolioAtivoItem): [number, number] =>
+      displayPositions.get(d.ativo.id_ons) ?? [d.ativo.longitude, d.ativo.latitude];
 
-    const columnsLayer = new ColumnLayer<PortfolioAtivoItem>({
-      id: 'plants-columns',
-      data: mutableAtivos,
-      diskResolution: 12,
-      radius: 26000,
-      radiusUnits: 'meters',
-      extruded: true,
-      filled: true,
-      pickable: true,
-      autoHighlight: true,
-      highlightColor: [34, 211, 238, 120],
-      getPosition: (d) => [d.ativo.longitude, d.ativo.latitude],
-      getElevation: (d) =>
-        computeColumnElevation(d.mwh_previsto[safeHorizon] ?? 0, maxMwh),
-      getFillColor: (d) =>
-        buildColumnFillColor(
-          d.risco_severo[safeHorizon] ?? 0,
-          d.ativo.id_ons === selectedPlantId,
-          hasSelection,
-        ),
-      updateTriggers: {
-        getElevation: [safeHorizon, maxMwh],
-        getFillColor: [safeHorizon, selectedPlantId],
-      },
-      onHover: (info: PickingInfo<PortfolioAtivoItem>) => {
-        if (info.picked && info.object) {
-          setHoverState({
-            item: info.object,
-            x: info.x,
-            y: info.y,
-          });
-        } else {
-          setHoverState(null);
-        }
-      },
-      onClick: (info: PickingInfo<PortfolioAtivoItem>) => {
-        if (info.object) {
-          onSelectPlantRef.current(info.object.ativo.id_ons);
-          return true;
-        }
-        return false;
-      },
-    });
+    const handleHover = (info: PickingInfo<PortfolioAtivoItem>) => {
+      if (mobileCleanOverlayRef.current) {
+        setHoverState(null);
+        return;
+      }
+      if (info.picked && info.object) {
+        setHoverState({
+          item: info.object,
+          x: info.x,
+          y: info.y,
+        });
+      } else {
+        setHoverState(null);
+      }
+    };
+
+    const handleClick = (info: PickingInfo<PortfolioAtivoItem>) => {
+      if (info.object) {
+        setHoverState(null);
+        onSelectPlantRef.current(info.object.ativo.id_ons);
+        return true;
+      }
+      return false;
+    };
+
+    const columnTransitions = prefersReducedMotion
+      ? undefined
+      : {
+          getElevation: {
+            duration: 650,
+            easing: easeCubicInOut,
+          },
+          getFillColor: {
+            duration: 450,
+            easing: easeCubicInOut,
+          },
+        };
+
+    const markerTransitions = prefersReducedMotion
+      ? undefined
+      : {
+          getRadius: {
+            duration: 550,
+            easing: easeCubicInOut,
+          },
+          getFillColor: {
+            duration: 450,
+            easing: easeCubicInOut,
+          },
+        };
+
+    const primaryLayer = is3D
+      ? new ColumnLayer<PortfolioAtivoItem>({
+          id: 'plants-columns',
+          data: mutableAtivos,
+          diskResolution: 18,
+          radius: columnRadius,
+          radiusUnits: 'meters',
+          elevationScale,
+          extruded: true,
+          filled: true,
+          pickable: true,
+          autoHighlight: true,
+          highlightColor:
+            theme === 'dark' ? [34, 211, 238, 120] : [14, 165, 233, 130],
+          getPosition: resolvePos,
+          getElevation: (d) =>
+            computeColumnElevation(d.mwh_previsto[safeHorizon] ?? 0, maxMwh),
+          getFillColor: (d) =>
+            buildThemedColumnColor(
+              d.risco_severo[safeHorizon] ?? 0,
+              d.ativo.id_ons === selectedPlantId,
+              hasSelection,
+              theme,
+            ),
+          transitions: columnTransitions,
+          updateTriggers: {
+            getPosition: [displayPositions],
+            getElevation: [safeHorizon, maxMwh],
+            getFillColor: [safeHorizon, selectedPlantId, theme],
+          },
+          onHover: handleHover,
+          onClick: handleClick,
+        })
+      : new ScatterplotLayer<PortfolioAtivoItem>({
+          id: 'plants-markers-2d',
+          data: mutableAtivos,
+          stroked: true,
+          filled: true,
+          pickable: true,
+          autoHighlight: true,
+          highlightColor: [14, 165, 233, 135],
+          radiusUnits: 'pixels',
+          radiusMinPixels: 6,
+          radiusMaxPixels: 18,
+          lineWidthUnits: 'pixels',
+          lineWidthMinPixels: 2,
+          getPosition: resolvePos,
+          getRadius: (d) => {
+            const mwh = d.mwh_previsto[safeHorizon] ?? 0;
+            const norm = maxMwh > 0 ? Math.sqrt(Math.max(0, mwh) / maxMwh) : 0;
+            const base = 6 + norm * 10;
+            return d.ativo.id_ons === selectedPlantId ? base + 3 : base;
+          },
+          getFillColor: (d) =>
+            buildThemedColumnColor(
+              d.risco_severo[safeHorizon] ?? 0,
+              d.ativo.id_ons === selectedPlantId,
+              hasSelection,
+              theme,
+            ),
+          getLineColor:
+            theme === 'dark' ? [15, 23, 42, 240] : [255, 255, 255, 255],
+          transitions: markerTransitions,
+          updateTriggers: {
+            getPosition: [displayPositions],
+            getRadius: [safeHorizon, maxMwh, selectedPlantId],
+            getFillColor: [safeHorizon, selectedPlantId, theme],
+            getLineColor: [theme],
+          },
+          onHover: handleHover,
+          onClick: handleClick,
+        });
 
     const outerGlowRing = new ScatterplotLayer<PortfolioAtivoItem>({
       id: 'selected-plant-glow',
@@ -267,14 +453,16 @@ export function BrazilMap({
       stroked: true,
       filled: true,
       radiusUnits: 'meters',
-      radiusMinPixels: 22,
-      radiusMaxPixels: 52,
+      radiusMinPixels: 18,
+      radiusMaxPixels: 42,
       lineWidthUnits: 'pixels',
       lineWidthMinPixels: 2,
-      getPosition: (d) => [d.ativo.longitude, d.ativo.latitude],
-      getRadius: 48000,
-      getLineColor: [34, 211, 238, 150],
-      getFillColor: [34, 211, 238, 36],
+      getPosition: resolvePos,
+      getRadius: Math.round(columnRadius * 2.1),
+      getLineColor:
+        theme === 'dark' ? [34, 211, 238, 165] : [14, 165, 233, 185],
+      getFillColor:
+        theme === 'dark' ? [34, 211, 238, 36] : [14, 165, 233, 45],
       pickable: false,
     });
 
@@ -284,26 +472,29 @@ export function BrazilMap({
       stroked: true,
       filled: true,
       radiusUnits: 'meters',
-      radiusMinPixels: 14,
-      radiusMaxPixels: 34,
+      radiusMinPixels: 11,
+      radiusMaxPixels: 28,
       lineWidthUnits: 'pixels',
       lineWidthMinPixels: 2.5,
-      getPosition: (d) => [d.ativo.longitude, d.ativo.latitude],
-      getRadius: 34000,
-      getLineColor: [255, 255, 255, 235],
-      getFillColor: [34, 211, 238, 70],
+      getPosition: resolvePos,
+      getRadius: Math.round(columnRadius * 1.45),
+      getLineColor: [255, 255, 255, 245],
+      getFillColor:
+        theme === 'dark' ? [34, 211, 238, 70] : [14, 165, 233, 60],
       pickable: false,
     });
 
     overlay.setProps({
-      layers: [outerGlowRing, innerRing, columnsLayer],
+      layers: [outerGlowRing, innerRing, primaryLayer],
     });
-  }, [ativos, safeHorizon, selectedPlantId, selectedAtivo]);
+  }, [ativos, safeHorizon, selectedPlantId, selectedAtivo, mapZoom, displayPositions, is3D, theme, prefersReducedMotion]);
 
-  // Smooth flyTo selected plant with ~52° pitch (respecting reduced motion)
+  // Smooth flyTo selected plant (respecting 2D/3D mode and reduced motion)
   const selectedIdOns = selectedAtivo?.ativo.id_ons ?? null;
   const selectedLng = selectedAtivo?.ativo.longitude ?? null;
   const selectedLat = selectedAtivo?.ativo.latitude ?? null;
+  const is3DRef = useRef(is3D);
+  is3DRef.current = is3D;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -322,8 +513,8 @@ export function BrazilMap({
     map.flyTo({
       center: [selectedLng, selectedLat],
       zoom: PLANT_FLY_TO.zoom,
-      pitch: PLANT_FLY_TO.pitch,
-      bearing: PLANT_FLY_TO.bearing,
+      pitch: is3DRef.current ? PLANT_FLY_TO.pitch : 0,
+      bearing: is3DRef.current ? PLANT_FLY_TO.bearing : 0,
       duration: reduced ? 0 : PLANT_FLY_TO.duration,
       animate: !reduced,
     });
@@ -338,11 +529,25 @@ export function BrazilMap({
     map.flyTo({
       center: BRAZIL_INITIAL_VIEW.center,
       zoom: BRAZIL_INITIAL_VIEW.zoom,
-      pitch: BRAZIL_INITIAL_VIEW.pitch,
-      bearing: BRAZIL_INITIAL_VIEW.bearing,
+      pitch: is3D ? BRAZIL_INITIAL_VIEW.pitch : 0,
+      bearing: is3D ? BRAZIL_INITIAL_VIEW.bearing : 0,
       duration: reduced ? 0 : 800,
       animate: !reduced,
     });
+  };
+
+  const handleToggle3D = () => {
+    const next3D = !is3D;
+    setIs3D(next3D);
+    const map = mapRef.current;
+    if (map && typeof map.easeTo === 'function') {
+      const reduced = prefersReducedMotionRef.current;
+      map.easeTo({
+        pitch: next3D ? (selectedAtivo ? PLANT_FLY_TO.pitch : BRAZIL_INITIAL_VIEW.pitch) : 0,
+        bearing: next3D ? BRAZIL_INITIAL_VIEW.bearing : 0,
+        duration: reduced ? 0 : 500,
+      });
+    }
   };
 
   const tooltip = useMemo(() => {
@@ -363,7 +568,15 @@ export function BrazilMap({
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden rounded-2xl border border-slate-400/15 bg-[#050C1A]"
+      className={`map-fullbleed ${
+        mobileCleanOverlay ? 'map-mobile-clean' : ''
+      } ${
+        selectedAtivo ? 'map-has-detail' : ''
+      } relative h-full w-full overflow-hidden ${
+        mobileCleanOverlay
+          ? 'rounded-none border-0'
+          : 'rounded-2xl lg:rounded-none border border-slate-900/10 lg:border-0'
+      } bg-[#7BD2EC] dark:border-slate-400/15 dark:bg-[#050C1A]`}
       data-testid="brazil-map-container"
     >
       {webglError ? (
@@ -382,33 +595,106 @@ export function BrazilMap({
             className="h-full w-full"
           />
 
-          {/* Reset Brazil camera button (top-left, opposite NavigationControl) */}
+          {/* Mobile Google-Maps right FAB stack (Theme -> 3D/2D -> Recenter) vs Desktop/Standalone controls */}
+          {mobileCleanOverlay ? (
+            !hideMobileFabs && (
+              <div className="absolute right-3 bottom-[168px] z-10 flex flex-col gap-2 lg:hidden">
+                {onToggleTheme && (
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    aria-pressed={theme === 'dark'}
+                    aria-label={
+                      theme === 'dark'
+                        ? 'Ativar modo claro (mapa Daylight)'
+                        : 'Ativar modo escuro (mapa preto)'
+                    }
+                    title={
+                      theme === 'dark'
+                        ? 'Mudar para modo claro'
+                        : 'Mudar para modo escuro'
+                    }
+                    data-testid="mobile-theme-fab"
+                    className="glass-pill inline-flex h-11 w-11 min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-full text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="h-4.5 w-4.5 text-amber-300" aria-hidden="true" />
+                    ) : (
+                      <Moon className="h-4.5 w-4.5 text-slate-700" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleToggle3D}
+                  aria-pressed={is3D}
+                  aria-label={is3D ? 'Alternar mapa para visão 2D' : 'Alternar mapa para torres 3D'}
+                  title={is3D ? 'Mudar para visão 2D (pinos)' : 'Mudar para visão 3D (torres)'}
+                  className="glass-pill inline-flex h-11 w-11 min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-full text-[11px] font-bold tracking-tight text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
+                >
+                  <Layers className="h-3.5 w-3.5 mb-0.5" aria-hidden="true" />
+                  <span>{is3D ? '3D' : '2D'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetView}
+                  aria-label="Centralizar mapa no Brasil"
+                  title="Centralizar mapa no Brasil"
+                  className="glass-pill inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )
+          ) : null}
+
+          {/* Desktop / Standalone Reset + 2D/3D buttons */}
           <button
             type="button"
             onClick={handleResetView}
             aria-label="Centralizar mapa no Brasil"
             title="Centralizar mapa no Brasil"
-            className="glass-pill absolute left-2.5 top-2.5 z-10 inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-200 shadow-lg transition hover:border-cyan-400/50 hover:text-cyan-200"
+            className={`${
+              mobileCleanOverlay ? 'hidden lg:inline-flex' : 'inline-flex'
+            } glass-pill absolute left-2.5 top-2.5 lg:left-4 lg:top-[76px] z-10 h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200`}
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>
 
+          <button
+            type="button"
+            onClick={handleToggle3D}
+            aria-pressed={is3D}
+            aria-label={is3D ? 'Alternar mapa para visão 2D' : 'Alternar mapa para torres 3D'}
+            title={is3D ? 'Mudar para visão 2D (pinos)' : 'Mudar para visão 3D (torres)'}
+            className={`${
+              mobileCleanOverlay ? 'hidden lg:inline-flex' : 'inline-flex'
+            } glass-pill absolute top-[154px] lg:top-[224px] z-10 h-11 w-11 min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-bold tracking-tight text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200 ${
+              selectedAtivo ? 'right-2.5 lg:right-[416px]' : 'right-2.5 lg:right-4'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5 mb-0.5" aria-hidden="true" />
+            <span>{is3D ? '3D' : '2D'}</span>
+          </button>
+
           {/* Non-fatal basemap tile warning */}
           {basemapOffline && (
-            <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-full border border-slate-400/25 bg-slate-950/80 px-3 py-1 text-[11px] text-slate-300">
-              Mapa base offline · exibindo camadas 3D
+            <div className="glass-pill pointer-events-none absolute left-16 top-3 z-10 rounded-full px-3 py-1 text-[11px] text-slate-700 dark:text-slate-300">
+              Mapa base offline · exibindo camadas {is3D ? '3D' : '2D'}
             </div>
           )}
 
-          {/* Hover Tooltip */}
-          {hoverState && tooltip && (
+          {/* Hover Tooltip (desktop only — on mobile, tapping opens the BottomSheet card directly) */}
+          {!mobileCleanOverlay && hoverState && tooltip && (
             <div
               role="status"
               style={{ left: `${tooltipLeft}px`, top: `${tooltipTop}px` }}
-              className="glass-card pointer-events-none absolute z-20 w-56 rounded-xl p-2.5 text-xs shadow-2xl"
+              className="glass-card animate-fade-in pointer-events-none absolute z-30 w-56 rounded-xl p-2.5 text-xs shadow-2xl"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold text-slate-50 leading-snug line-clamp-2">
+                <p className="font-semibold text-slate-900 dark:text-slate-50 leading-snug line-clamp-2">
                   {tooltip.nome}
                 </p>
                 <span
@@ -418,22 +704,22 @@ export function BrazilMap({
                   {tooltip.riskPct}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                 {tooltip.fonte} · {tooltip.estado} ({tooltip.subsistema})
               </p>
-              <div className="mt-2 flex items-center justify-between border-t border-slate-400/15 pt-1.5 text-[11px]">
-                <span className="text-slate-300">Corte previsto</span>
-                <span className="font-semibold text-slate-100">
+              <div className="mt-2 flex items-center justify-between border-t border-slate-900/10 dark:border-slate-400/15 pt-1.5 text-[11px]">
+                <span className="text-slate-600 dark:text-slate-300">Corte previsto</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
                   {tooltip.mwhLabel}
                 </span>
               </div>
               <div className="mt-0.5 flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">Impacto (est.)</span>
+                <span className="text-slate-500 dark:text-slate-400">Impacto (est.)</span>
                 <span
                   className={
                     tooltip.hasPrice
-                      ? 'font-semibold text-cyan-300'
-                      : 'text-amber-300'
+                      ? 'font-semibold text-sky-700 dark:text-cyan-300'
+                      : 'text-amber-600 dark:text-amber-300'
                   }
                 >
                   {tooltip.lossLabel}

@@ -1,52 +1,95 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: var(--font-sans);
+  --bg-daylight: #EFF6FC;
   --bg-navy-deep: #050C1A;
-  --bg-navy-mid: #0C1930;
+  --accent-sky: #0284C7;
   --accent-cyan: #22D3EE;
+}
+
+:root.dark {
+  color-scheme: dark;
 }
 
 html,
 body {
   min-height: 100dvh;
+  background: linear-gradient(160deg, #F8FAFC 0%, #EFF6FC 55%, #E4F0FA 100%);
+  background-color: #EFF6FC;
+  color: #0F172A;
+  font-family: var(--font-sans);
+}
+
+html.dark,
+html.dark body {
   background:
     radial-gradient(ellipse at 55% 35%, rgba(34, 211, 238, 0.06) 0%, transparent 60%),
     linear-gradient(160deg, #050C1A 0%, #081326 48%, #0C1930 100%);
   background-color: #050C1A;
   color: #F8FAFC;
-  font-family: var(--font-sans);
 }
 
+/* Frosted Daylight cards (default light) */
 .glass-card {
-  background: rgba(15, 25, 45, 0.76);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 12px 32px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.04);
 }
 
 .glass-pill {
-  background: rgba(15, 25, 45, 0.80);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow:
+    0 8px 24px rgba(15, 23, 42, 0.10),
+    0 1px 4px rgba(15, 23, 42, 0.05);
 }
 
 .glass-sheet {
-  background: rgba(12, 22, 42, 0.90);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(15, 23, 42, 0.10);
+}
+
+/* Obsidian dark mode overrides */
+.dark .glass-card {
+  background: rgba(15, 25, 45, 0.80);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+}
+
+.dark .glass-pill {
+  background: rgba(15, 25, 45, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.50);
+}
+
+.dark .glass-sheet {
+  background: rgba(12, 22, 42, 0.92);
   border-top: 1px solid rgba(148, 163, 184, 0.20);
 }
 
 :focus-visible {
-  outline: 2px solid #22D3EE;
+  outline: 2px solid #0EA5E9;
   outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline: 2px solid #22D3EE;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -60,38 +103,47 @@ body {
   }
 }
 
-/* Subtle thin dark scrollbar */
+/* Subtle thin scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(5, 12, 26, 0.5);
+  background: rgba(148, 163, 184, 0.12);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(100, 116, 139, 0.32);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(100, 116, 139, 0.50);
 }
 
-/* MapLibre GL dark glass controls */
+.dark ::-webkit-scrollbar-track {
+  background: rgba(5, 12, 26, 0.5);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+}
+
+/* MapLibre GL crisp controls (Google Maps light by default, dark glass in .dark) */
 .maplibregl-ctrl-group {
-  background: rgba(15, 25, 45, 0.85) !important;
+  background: rgba(255, 255, 255, 0.94) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
   border-radius: 0.75rem !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10) !important;
   overflow: hidden;
 }
 
 .maplibregl-ctrl-group button {
   background-color: transparent !important;
-  color: #e2e8f0 !important;
+  color: #1e293b !important;
   width: 44px !important;
   height: 44px !important;
   min-width: 44px !important;
@@ -102,9 +154,130 @@ body {
 }
 
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
 }
 
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: none;
+}
+
+.dark .maplibregl-ctrl-group {
+  background: rgba(15, 25, 45, 0.85) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.55) !important;
+}
+
+.dark .maplibregl-ctrl-group button {
+  color: #e2e8f0 !important;
+}
+
+.dark .maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgba(148, 163, 184, 0.16) !important;
+}
+
+.dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
   filter: invert(0.92) hue-rotate(180deg);
+}
+
+/* Desktop full-bleed map control offsets (clear floating top bar & right inspector) */
+@media (min-width: 1024px) {
+  .map-fullbleed .maplibregl-ctrl-top-right {
+    top: 66px !important;
+    right: 6px !important;
+    transition: right 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .map-fullbleed.map-has-detail .maplibregl-ctrl-top-right {
+    right: 406px !important;
+  }
+}
+
+/* Mobile Google-Maps style: pinch-to-zoom native, hide clunky desktop zoom stack */
+@media (max-width: 1023px) {
+  .map-mobile-clean .maplibregl-ctrl-top-right {
+    display: none !important;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth interface entrance animations */
+@keyframes fullia-panel-right {
+  from {
+    opacity: 0;
+    transform: translateX(20px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes fullia-panel-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fullia-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fullia-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fullia-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-panel-right {
+  animation: fullia-panel-right 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-panel-up {
+  animation: fullia-panel-up 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-dropdown-in {
+  animation: fullia-dropdown-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: fullia-modal-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-in {
+  animation: fullia-fade-in 180ms ease-out both;
 }

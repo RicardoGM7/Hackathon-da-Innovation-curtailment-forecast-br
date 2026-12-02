@@ -58,9 +58,10 @@ export function normalizeSubsistema(subsistema: string): string {
   return token;
 }
 
-function clampHorizonIndex(horizonIndex: number): number {
+function clampHorizonIndex(horizonIndex: number, count = 7): number {
+  const safeCount = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 7;
   if (!Number.isFinite(horizonIndex)) return 0;
-  return Math.min(6, Math.max(0, Math.trunc(horizonIndex)));
+  return Math.min(safeCount - 1, Math.max(0, Math.trunc(horizonIndex)));
 }
 
 function sanitizeSortMetric(value: number | undefined): number {
@@ -115,7 +116,8 @@ export function sortTopRiscos(
   ativos: readonly PortfolioAtivoItem[],
   horizonIndex: number,
 ): PortfolioAtivoItem[] {
-  const h = clampHorizonIndex(horizonIndex);
+  const count = Math.max(7, ativos[0]?.risco_severo.length ?? 0);
+  const h = clampHorizonIndex(horizonIndex, count);
   return [...ativos].sort((a, b) => {
     const riskA = sanitizeSortMetric(a.risco_severo[h]);
     const riskB = sanitizeSortMetric(b.risco_severo[h]);
@@ -134,7 +136,8 @@ export function computeHorizonKpis(
   horizonIndex: number,
   precoMwh?: number | null,
 ): HorizonKpis {
-  const h = clampHorizonIndex(horizonIndex);
+  const count = Math.max(7, ativos[0]?.alerta.length ?? 0);
+  const h = clampHorizonIndex(horizonIndex, count);
   let alertCount = 0;
   let totalMwh = 0;
 

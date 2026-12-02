@@ -59,6 +59,7 @@ from src.models.run_round1_ablation import (
     fit_logreg_weighted,
     fit_vol_weighted,
 )
+from src.models.shap_formatter import extract_top_shap_drivers_json
 
 warnings.filterwarnings("ignore")
 
@@ -231,18 +232,22 @@ def run_v4_split(
     best_ap_k = best_ap_cal
     best_pk_cal, best_pk_te = best_pdec_cal, best_pdec_te
     best_num_cols = NUM_R1_ALL
+    best_clf_k = best_clf
+    best_X_te = Xr1_te
     w_tr_best = decay_weights(tr["data_alvo"], best_hl)
 
     for k in (35, 55):
         cand_num = num_rank[:k]
         Xk_tr, Xk_es, Xk_cal, Xk_te = prepare_lgb(cand_num, tr, va_es, va_cal, te)
-        _, pck, ptk = fit_lgb_weighted(Xk_tr, y_tr_s, Xk_es, y_es_s, Xk_cal, y_cal_s, Xk_te, w_tr_best)
+        clf_k, pck, ptk = fit_lgb_weighted(Xk_tr, y_tr_s, Xk_es, y_es_s, Xk_cal, y_cal_s, Xk_te, w_tr_best)
         ap_k = float(average_precision_score(y_cal_s, pck))
         if ap_k > best_ap_k:
             best_ap_k = ap_k
             best_k = k
             best_pk_cal, best_pk_te = pck, ptk
             best_num_cols = cand_num
+            best_clf_k = clf_k
+            best_X_te = Xk_te
 
     # 3. Regressão Logística com decaimento escolhido em Val_Cal + Ensemble
     best_hl_lr = None
@@ -264,7 +269,13 @@ def run_v4_split(
 
     # 4. Volume MWh (2 Etapas) com features R1 e decaimento escolhido
     _, _, pr1_h_te = fit_lgb_weighted(Xr1_tr, y_tr_h, Xr1_es, y_es_h, Xr1_cal, y_cal_h, Xr1_te, w_tr_best)
-    vol_metrics = fit_vol_weighted(Xr1_tr, Xr1_es, Xr1_te, tr, va_es, te, pr1_h_te, half_life=best_hl)
+    pred_mwh_te = None
+    if return_preds:
+        vol_metrics, pred_mwh_te = fit_vol_weighted(
+            Xr1_tr, Xr1_es, Xr1_te, tr, va_es, te, pr1_h_te, half_life=best_hl, return_preds=True
+        )
+    else:
+        vol_metrics = fit_vol_weighted(Xr1_tr, Xr1_es, Xr1_te, tr, va_es, te, pr1_h_te, half_life=best_hl)
 
     cls_metrics = eval_binary_probs(y_cal_s, pens_cal, y_te_s, pens_te)
     summary = {
@@ -288,7 +299,9 @@ def run_v4_split(
         ].copy().reset_index(drop=True)
         preds_df["prob_corte_severo_20"] = pens_te.astype(np.float32)
         preds_df["prob_houve_corte"] = pr1_h_te.astype(np.float32)
+        preds_df["mwh_previsto"] = pred_mwh_te.astype(np.float32)
         preds_df["alerta_operacional"] = (pens_te >= cls_metrics["limiar_val"]).astype(np.int8)
+        preds_df["shap_drivers_json"] = extract_top_shap_drivers_json(best_clf_k, best_X_te, te, top_n=4)
         if causa_df is not None:
             preds_df = pd.concat([preds_df, causa_df], axis=1)
 

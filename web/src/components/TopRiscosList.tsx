@@ -1,19 +1,21 @@
 import { useMemo } from 'react';
-import { FilterX } from 'lucide-react';
+import { FilterX, X } from 'lucide-react';
 import type { PortfolioAtivoItem } from '../api/types';
 import { getRiskStyle } from '../constants/colors';
 import { normalizeFonte, sortTopRiscos } from '../utils/filters';
 import { formatMwh, formatPercent } from '../utils/format';
-import { clampHorizonIndex } from '../utils/map';
+import { clampHorizonIndex, formatHorizonLabel } from '../utils/map';
 
 export interface TopRiscosListProps {
   ativos: readonly PortfolioAtivoItem[];
   horizonIndex: number;
+  horizontes?: readonly number[];
   selectedPlantId: string | null;
   onSelectPlant: (idOns: string) => void;
   isLoading?: boolean;
   hasActiveFilters?: boolean;
   onClearFilters?: () => void;
+  onCollapse?: () => void;
   maxItems?: number;
   className?: string;
 }
@@ -28,15 +30,20 @@ function formatFonteLabel(fonte: string): string {
 export function TopRiscosList({
   ativos,
   horizonIndex,
+  horizontes,
   selectedPlantId,
   onSelectPlant,
   isLoading = false,
   hasActiveFilters = false,
   onClearFilters,
+  onCollapse,
   maxItems,
   className = '',
 }: TopRiscosListProps) {
-  const safeHorizon = clampHorizonIndex(horizonIndex);
+  const count = Math.max(7, horizontes?.length ?? 0, ativos[0]?.risco_severo.length ?? 0);
+  const safeHorizon = clampHorizonIndex(horizonIndex, count);
+  const horizonNum = horizontes?.[safeHorizon] ?? safeHorizon + 1;
+  const horizonBadgeLabel = formatHorizonLabel(horizonNum);
 
   const sortedAtivos = useMemo(
     () => sortTopRiscos(ativos, safeHorizon),
@@ -55,12 +62,25 @@ export function TopRiscosList({
       className={`glass-card flex flex-col rounded-2xl p-3 space-y-2 ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
           Top Riscos (7d) · {ativos.length} usinas
         </h2>
-        <span className="shrink-0 rounded-md border border-slate-400/20 bg-slate-900/60 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-slate-300">
-          D+{safeHorizon + 1}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="rounded-md border border-slate-900/10 bg-slate-100/90 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 dark:border-slate-400/20 dark:bg-slate-900/60 dark:text-slate-300">
+            {horizonBadgeLabel}
+          </span>
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label="Fechar lista de ranking"
+              title="Fechar ranking"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-900/10 bg-white/80 text-slate-500 transition hover:border-sky-500/40 hover:text-sky-600 dark:border-slate-400/20 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-cyan-400/40 dark:hover:text-cyan-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
       {showLoadingSkeleton && (
@@ -72,18 +92,18 @@ export function TopRiscosList({
           {[0, 1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
-              className="h-[58px] rounded-xl border border-slate-400/10 bg-slate-800/65"
+              className="h-[58px] rounded-xl border border-slate-900/5 bg-slate-200/70 dark:border-slate-400/10 dark:bg-slate-800/65"
             />
           ))}
         </div>
       )}
 
       {showEmptyState && (
-        <div className="rounded-xl border border-slate-400/15 bg-slate-950/45 p-4 text-center space-y-2.5">
-          <div className="mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-400/20 bg-slate-900/70 text-slate-300">
+        <div className="rounded-xl border border-slate-900/10 bg-slate-50/80 p-4 text-center space-y-2.5 dark:border-slate-400/15 dark:bg-slate-950/45">
+          <div className="mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-900/10 bg-white text-slate-500 dark:border-slate-400/20 dark:bg-slate-900/70 dark:text-slate-300">
             <FilterX className="h-4 w-4" aria-hidden="true" />
           </div>
-          <p className="text-xs text-slate-300">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
             {hasActiveFilters
               ? 'Nenhuma usina encontrada para os filtros aplicados.'
               : 'Nenhuma usina disponível nesta emissão.'}
@@ -92,7 +112,7 @@ export function TopRiscosList({
             <button
               type="button"
               onClick={onClearFilters}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-cyan-400/45 bg-cyan-400/15 px-4 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-400/25 focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:border-cyan-400/45 dark:bg-cyan-400/15 dark:text-cyan-200 dark:hover:bg-cyan-400/25 focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2"
             >
               Limpar filtros
             </button>
@@ -131,43 +151,35 @@ export function TopRiscosList({
                 aria-pressed={isSelected}
                 aria-label={`${item.ativo.nome}, ${item.ativo.estado}, ${fonteLabel}, ${mwhLabel}, risco severo ${riskPct}`}
                 onClick={() => onSelectPlant(item.ativo.id_ons)}
-                className={`min-h-[44px] w-full rounded-xl border px-3 py-2 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-cyan-400 focus-visible:outline-offset-2 ${
+                className={`min-h-[44px] w-full rounded-xl border px-3 py-2 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2 ${
                   isSelected
-                    ? 'border-cyan-400/65 bg-cyan-400/15 text-white'
-                    : 'border-slate-400/15 bg-slate-950/45 text-slate-200 hover:border-slate-400/35 hover:bg-slate-900/70'
+                    ? 'border-sky-500/70 bg-sky-50/95 text-slate-950 shadow-xs dark:border-cyan-400/65 dark:bg-cyan-400/15 dark:text-white'
+                    : 'border-slate-900/8 bg-white/75 text-slate-800 hover:border-slate-900/20 hover:bg-white dark:border-slate-400/15 dark:bg-slate-950/45 dark:text-slate-200 dark:hover:border-slate-400/35 dark:hover:bg-slate-900/70'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-100">
+                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">
                       {item.ativo.nome}
                     </p>
-                    <p className="truncate text-[11px] text-slate-400">
+                    <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                       {item.ativo.estado} · {fonteLabel} · {mwhLabel}
                     </p>
                   </div>
                   <span
                     className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${riskStyle.bgClass} ${riskStyle.borderClass} ${riskStyle.textClass}`}
-                    style={{
-                      color: riskStyle.hex,
-                      backgroundColor: `rgba(${riskStyle.rgb.join(', ')}, 0.15)`,
-                      borderColor: `rgba(${riskStyle.rgb.join(', ')}, 0.45)`,
-                    }}
                   >
                     {riskPct}
                   </span>
                 </div>
 
                 <div
-                  className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/80"
+                  className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800/80"
                   aria-hidden="true"
                 >
                   <div
                     className={`h-full rounded-full transition-all ${riskStyle.barBgClass}`}
-                    style={{
-                      width: `${barPct}%`,
-                      backgroundColor: riskStyle.hex,
-                    }}
+                    style={{ width: `${barPct}%` }}
                   />
                 </div>
               </button>

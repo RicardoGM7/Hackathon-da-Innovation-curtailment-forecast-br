@@ -4,16 +4,16 @@ e salva em data/interim/ativos_cadastro.parquet.
 
 Regras explícitas:
 1. Potência instalada oficial (MW): via ONS_CAPACIDADE_GERACAO + RELACIONAMENTO_USINA_CONJUNTO (100% de cobertura).
-2. Coordenadas (lat/lon):
-   - Prioridade 1: Subestação oficial do ONS por código (origem_coordenada = 'SUBESTACAO_ONS_ID', granularidade_coordenada = 'SUBESTACAO')
-   - Prioridade 2: Subestação oficial do ONS por nome + UF (origem_coordenada = 'SUBESTACAO_ONS_NOME', granularidade_coordenada = 'SUBESTACAO')
-   - Prioridade 3 (fallback para os 14 ativos sem match em ONS_SUBESTACAO):
-     Coordenada oficial do município da subestação/ponto de conexão consultada via
-     Open-Meteo Geocoding API filtrada por país=BR e estado (UF) correspondente
-     (origem_coordenada = 'MUNICIPIO_GEOCODING_BR', granularidade_coordenada = 'MUNICIPIO').
-3. Agrupamento geográfico (`cluster_clima_id`): arredondamento para grade de 0,15° (~16 km,
-   compatível com a grade de ~25 km do modelo meteorológico global) para evitar chamadas
-   redundantes à API do Open-Meteo.
+2. Coordenadas de referência da subestação/município (`lat_subestacao`, `lon_subestacao`):
+   - Subestação oficial do ONS por código (`SUBESTACAO_ONS_ID`) ou nome+UF (`SUBESTACAO_ONS_NOME`);
+   - Fallback de município oficial (14 ativos sem match em `ONS_SUBESTACAO.parquet`).
+3. Coordenadas finais do parque/conjunto (`latitude`, `longitude`):
+   - Prioridade 1 (real do parque): Centroide ponderado pela potência outorgada das usinas do conjunto
+     (ou coordenada exata da usina individual) via base aberta oficial da ANEEL (`ANEEL_SIGA_EMPREENDIMENTOS.parquet`),
+     cruzada pelo núcleo numérico do `CEG` e validada geograficamente (dentro do Brasil e a <= 300 km da
+     subestação ONS, descartando erros de digitação conhecidos na base da ANEEL).
+   - Fallback: coordenada da subestação ONS ou município quando não houver match válido no SIGA.
+4. Agrupamento geográfico (`cluster_clima_id`): grade de 0,15° (~16 km) para consultas ao Open-Meteo.
 """
 
 from __future__ import annotations
@@ -55,6 +55,119 @@ def norm_sub_name(s: object) -> str:
     txt = re.sub(r"(500|345|230|138|69)\s*KV.*$", "", txt)
     txt = re.sub(r"[^A-Z0-9 ]+", " ", txt)
     return re.sub(r"\s+", " ", txt).strip()
+
+
+def extract_ceg_nucleo(ceg: object) -> int | None:
+    """Extrai o núcleo numérico do CEG (ex.: 'EOL.CV.RN.033682-3.01' -> 33682)."""
+    m = re.search(r"\.(\d{4,7})-\d", str(ceg))
+    return int(m.group(1)) if m else None
+
+
+def haversine_km(lat1: np.ndarray, lon1: np.ndarray, lat2: np.ndarray, lon2: np.ndarray) -> np.ndarray:
+    lat1_r, lon1_r, lat2_r, lon2_r = map(np.radians, (lat1, lon1, lat2, lon2))
+    a = (
+        np.sin((lat2_r - lat1_r) / 2.0) ** 2
+        + np.cos(lat1_r) * np.cos(lat2_r) * np.sin((lon2_r - lon1_r) / 2.0) ** 2
+    )
+    return 2.0 * 6371.0 * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
+
+
+def compute_aneel_siga_centroids(
+    ativos: pd.DataFrame,
+    rel: pd.DataFrame,
+    siga_path: Path,
+    max_dist_sub_km: float = 300.0,
+) -> pd.DataFrame:
+    """Calcula o centroide ponderado por MW de cada ativo via cadastro aberto ANEEL SIGA."""
+    if not siga_path.exists():
+        print(f"[AVISO] Base ANEEL SIGA não encontrada em {siga_path}; mantendo coordenadas da subestação ONS.")
+        return pd.DataFrame(columns=["id_ons", "lat_aneel", "lon_aneel", "n_cegs_aneel", "ref_aneel"])
+
+    siga = pd.read_parquet(siga_path)
+    siga["lat"] = pd.to_numeric(
+        siga["NumCoordNEmpreendimento"].astype(str).str.strip().str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    siga["lon"] = pd.to_numeric(
+        siga["NumCoordEEmpreendimento"].astype(str).str.strip().str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    siga["pot_kw"] = (
+        pd.to_numeric(
+            siga["MdaPotenciaOutorgadaKw"]
+            .astype(str)
+            .str.strip()
+            .str.replace(".", "", regex=False)
+            .str.replace(",", ".", regex=False),
+            errors="coerce",
+        )
+        .fillna(1.0)
+        .clip(lower=1.0)
+    )
+    siga["nucleo"] = pd.to_numeric(siga["IdeNucleoCEG"], errors="coerce")
+
+    siga_valid = siga[
+        siga["lat"].between(-34.0, 6.0)
+        & siga["lon"].between(-74.0, -34.0)
+        & siga["nucleo"].notna()
+    ].copy()
+    siga_valid["nucleo"] = siga_valid["nucleo"].astype(int)
+    siga_by_nuc = siga_valid.groupby("nucleo", as_index=False).agg(
+        lat=("lat", "mean"),
+        lon=("lon", "mean"),
+        pot_kw=("pot_kw", "sum"),
+        mun=("DscMuninicpios", "first"),
+    )
+
+    rel_map = rel[["id_ons_conjunto", "ceg"]].dropna().drop_duplicates().copy()
+    rel_map["nucleo"] = rel_map["ceg"].map(extract_ceg_nucleo)
+    rel_map = rel_map.dropna(subset=["nucleo"]).rename(columns={"id_ons_conjunto": "id_ons"})
+    rel_map["nucleo"] = rel_map["nucleo"].astype(int)
+
+    ind_map = ativos[ativos["eh_conjunto"] == 0][["id_ons", "ceg"]].dropna().copy()
+    ind_map["nucleo"] = ind_map["ceg"].map(extract_ceg_nucleo)
+    ind_map = ind_map.dropna(subset=["nucleo"])
+    ind_map["nucleo"] = ind_map["nucleo"].astype(int)
+
+    all_map = pd.concat(
+        [rel_map[["id_ons", "nucleo"]], ind_map[["id_ons", "nucleo"]]], ignore_index=True
+    ).drop_duplicates()
+
+    joined = all_map.merge(siga_by_nuc, on="nucleo", how="inner").merge(
+        ativos[["id_ons", "lat_subestacao", "lon_subestacao"]],
+        on="id_ons",
+        how="inner",
+    )
+    joined["dist_sub_km"] = haversine_km(
+        joined["lat"].to_numpy(),
+        joined["lon"].to_numpy(),
+        joined["lat_subestacao"].to_numpy(),
+        joined["lon_subestacao"].to_numpy(),
+    )
+
+    n_rejected = int((joined["dist_sub_km"] > max_dist_sub_km).sum())
+    if n_rejected > 0:
+        print(
+            f"[ANEEL SIGA] {n_rejected} CEGs descartados por distância > {max_dist_sub_km:.0f} km da subestação ONS (typos de coordenada)."
+        )
+    clean = joined[joined["dist_sub_km"] <= max_dist_sub_km].copy()
+    if clean.empty:
+        return pd.DataFrame(columns=["id_ons", "lat_aneel", "lon_aneel", "n_cegs_aneel", "ref_aneel"])
+
+    rows = []
+    for id_ons, g in clean.groupby("id_ons", sort=False):
+        weights = g["pot_kw"].to_numpy(dtype=float)
+        mun_mode = g["mun"].dropna().astype(str).mode()
+        rows.append(
+            {
+                "id_ons": id_ons,
+                "lat_aneel": round(float(np.average(g["lat"].to_numpy(dtype=float), weights=weights)), 6),
+                "lon_aneel": round(float(np.average(g["lon"].to_numpy(dtype=float), weights=weights)), 6),
+                "n_cegs_aneel": int(len(g)),
+                "ref_aneel": str(mun_mode.iloc[0]) if len(mun_mode) > 0 else "",
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def geocode_municipio(municipio: str, estado: str) -> tuple[float, float, str]:
@@ -181,15 +294,35 @@ def build_cadastro() -> pd.DataFrame:
 
     ativos = ativos.drop(columns=["sub_prefix", "nom_norm", "lat_pref", "lon_pref", "lat_name", "lon_name"])
 
+    # Preserva coordenadas da subestação/município ONS como referência auditável e para cluster_clima_id
+    ativos["lat_subestacao"] = ativos["latitude"].astype(float).round(6)
+    ativos["lon_subestacao"] = ativos["longitude"].astype(float).round(6)
+
+    # 4. Prioridade 1 (real do parque): Centroide oficial via ANEEL SIGA (CEG -> lat/lon real)
+    siga_path = RAW / "aneel_cadastro" / "ANEEL_SIGA_EMPREENDIMENTOS.parquet"
+    aneel_df = compute_aneel_siga_centroids(ativos, rel, siga_path, max_dist_sub_km=300.0)
+    if not aneel_df.empty:
+        ativos = ativos.merge(aneel_df, on="id_ons", how="left")
+        m_aneel = ativos["lat_aneel"].notna() & ativos["lon_aneel"].notna()
+        ativos.loc[m_aneel, "latitude"] = ativos.loc[m_aneel, "lat_aneel"]
+        ativos.loc[m_aneel, "longitude"] = ativos.loc[m_aneel, "lon_aneel"]
+        ativos.loc[m_aneel, "origem_coordenada"] = "ANEEL_SIGA_CEG"
+        ativos.loc[m_aneel & (ativos["eh_conjunto"] == 1), "granularidade_coordenada"] = "CONJUNTO_CENTROID"
+        ativos.loc[m_aneel & (ativos["eh_conjunto"] == 0), "granularidade_coordenada"] = "USINA_ANEEL"
+        ativos.loc[m_aneel & ativos["ref_aneel"].ne(""), "ref_geografica"] = ativos.loc[
+            m_aneel & ativos["ref_aneel"].ne(""), "ref_aneel"
+        ]
+        ativos = ativos.drop(columns=["lat_aneel", "lon_aneel", "ref_aneel"])
+
     # Sanity checks de coordenadas válidas no Brasil
     assert ativos["latitude"].notna().all() and ativos["longitude"].notna().all(), "Há ativos sem coordenada!"
     assert ativos["latitude"].between(-34.0, 6.0).all(), "Latitude fora do Brasil!"
     assert ativos["longitude"].between(-74.0, -34.0).all(), "Longitude fora do Brasil!"
     assert ativos["potencia_instalada_mw"].notna().all(), "Há ativos sem potência instalada!"
 
-    # Agrupamento geográfico em grade de 0,15° (~16 km) para consulta limpa ao Open-Meteo
-    ativos["lat_cluster"] = (np.round(ativos["latitude"] / 0.15) * 0.15).round(4)
-    ativos["lon_cluster"] = (np.round(ativos["longitude"] / 0.15) * 0.15).round(4)
+    # Agrupamento geográfico em grade de 0,15° (~16 km) baseado na subestação ONS (preserva join com clima Open-Meteo)
+    ativos["lat_cluster"] = (np.round(ativos["lat_subestacao"] / 0.15) * 0.15).round(4)
+    ativos["lon_cluster"] = (np.round(ativos["lon_subestacao"] / 0.15) * 0.15).round(4)
     clusters = (
         ativos[["lat_cluster", "lon_cluster"]]
         .drop_duplicates()
