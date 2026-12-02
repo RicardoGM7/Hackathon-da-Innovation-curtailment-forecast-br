@@ -11,12 +11,12 @@ import {
   Check,
   ChevronDown,
   Info,
+  MapPin,
   Moon,
   Search,
   Sun,
   Wind,
   X,
-  Zap,
 } from 'lucide-react';
 import type { HealthResponse, PortfolioAtivoItem } from '../api/types';
 import { getRiskStyle } from '../constants/colors';
@@ -102,9 +102,11 @@ export function Header({
 }: HeaderProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isRegionOpen, setIsRegionOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const regionContainerRef = useRef<HTMLDivElement | null>(null);
   const calendarContainerRef = useRef<HTMLDivElement | null>(null);
 
   const forecastHorizonList = useMemo(
@@ -168,6 +170,16 @@ export function Header({
   );
   const activeForecastDay = upcomingForecastDays[safeHorizon] ?? null;
 
+  const activeRegionLabel = useMemo(() => {
+    if (regiaoFilter === 'TODAS') {
+      return 'Brasil (todas)';
+    }
+    return (
+      availableRegioes.find((r) => r.code === regiaoFilter)?.label ??
+      regiaoFilter
+    );
+  }, [regiaoFilter, availableRegioes]);
+
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -176,6 +188,12 @@ export function Header({
         !searchContainerRef.current.contains(target)
       ) {
         setIsDropdownOpen(false);
+      }
+      if (
+        regionContainerRef.current &&
+        !regionContainerRef.current.contains(target)
+      ) {
+        setIsRegionOpen(false);
       }
       if (
         calendarContainerRef.current &&
@@ -232,22 +250,27 @@ export function Header({
       <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-nowrap">
         {/* Brand + DEMO badge */}
         <div className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/25 bg-sky-500/12 text-sky-600 shadow-xs dark:border-cyan-400/35 dark:bg-cyan-400/15 dark:text-cyan-300">
-            <Zap className="h-4.5 w-4.5 fill-current/25" aria-hidden="true" />
-          </span>
-          <div className="flex items-center gap-2">
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Fullia
-            </h1>
-            {health?.fonte_dados === 'demo' && (
-              <span
-                className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-800 uppercase dark:border-amber-400/50 dark:bg-amber-400/20 dark:text-amber-200"
-                data-testid="demo-badge"
-              >
-                DADOS DEMO
-              </span>
-            )}
-          </div>
+          <h1 className="flex items-center">
+            <img
+              src="/fullia-logo.png"
+              alt="Fullia Energy"
+              className="h-9 w-auto object-contain dark:hidden"
+            />
+            <img
+              src="/fullia-logo-dark.png"
+              alt="Fullia Energy"
+              className="hidden h-9 w-auto object-contain dark:block"
+            />
+            <span className="sr-only">Fullia</span>
+          </h1>
+          {health?.fonte_dados === 'demo' && (
+            <span
+              className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-800 uppercase dark:border-amber-400/50 dark:bg-amber-400/20 dark:text-amber-200"
+              data-testid="demo-badge"
+            >
+              DADOS DEMO
+            </span>
+          )}
         </div>
 
         {/* Right actions: Theme Toggle + (optional Vento on standalone/non-inline) + Info */}
@@ -471,29 +494,131 @@ export function Header({
                 </div>
               )}
 
-              {/* Region Select Dropdown */}
+              {/* Custom Glassmorphic Region Popover (matches Calendar design) */}
               {onChangeRegiao && (
-                <select
-                  aria-label="Filtrar por região"
-                  value={regiaoFilter}
-                  onChange={(event) =>
-                    onChangeRegiao(event.target.value as RegiaoFilter)
-                  }
-                  className="min-h-[40px] shrink-0 rounded-xl border border-slate-900/10 bg-white/90 px-2.5 text-xs font-semibold text-slate-700 focus:border-sky-500/60 focus:outline-none dark:border-slate-400/20 dark:bg-slate-900/75 dark:text-slate-100 dark:focus:border-cyan-400/60"
-                >
-                  <option value="TODAS" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
-                    Brasil (todas)
-                  </option>
-                  {availableRegioes.map((reg) => (
-                    <option
-                      key={reg.code}
-                      value={reg.code}
-                      className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                <div ref={regionContainerRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-expanded={isRegionOpen}
+                    aria-label="Filtrar por região"
+                    title="Filtrar usinas por região do Brasil"
+                    data-testid="desktop-region-button"
+                    onClick={() => {
+                      setIsRegionOpen((prev) => !prev);
+                      setIsCalendarOpen(false);
+                      setIsDropdownOpen(false);
+                    }}
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
+                      regiaoFilter !== 'TODAS'
+                        ? 'border-sky-500/45 bg-sky-50/95 text-sky-900 hover:border-sky-500/70 dark:border-cyan-400/45 dark:bg-cyan-400/15 dark:text-cyan-200'
+                        : 'border-slate-900/10 bg-white/95 text-slate-800 hover:border-sky-500/50 dark:border-slate-400/20 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:border-cyan-400/50'
+                    }`}
+                  >
+                    <MapPin
+                      className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-cyan-300"
+                      aria-hidden="true"
+                    />
+                    <span className="whitespace-nowrap">{activeRegionLabel}</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+                        isRegionOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isRegionOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Selecionar região do Brasil"
+                      data-testid="desktop-region-popover"
+                      className="glass-card animate-dropdown-in absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl p-3 shadow-2xl space-y-2"
                     >
-                      {reg.label}
-                    </option>
-                  ))}
-                </select>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-50">
+                            Região do Brasil
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Filtrar usinas por subsistema
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsRegionOpen(false)}
+                          aria-label="Fechar seletor de região"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <button
+                          type="button"
+                          aria-pressed={regiaoFilter === 'TODAS'}
+                          onClick={() => {
+                            onChangeRegiao('TODAS');
+                            setIsRegionOpen(false);
+                          }}
+                          className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs transition ${
+                            regiaoFilter === 'TODAS'
+                              ? 'bg-sky-500/15 font-semibold text-sky-800 dark:bg-cyan-400/20 dark:text-cyan-200'
+                              : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="h-2 w-2 rounded-full bg-sky-500 dark:bg-cyan-400"
+                              aria-hidden="true"
+                            />
+                            <span>Brasil (todas)</span>
+                          </span>
+                          {regiaoFilter === 'TODAS' && (
+                            <Check
+                              className="h-4 w-4 text-sky-600 dark:text-cyan-300"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+
+                        {availableRegioes.map((reg) => {
+                          const isSelected = regiaoFilter === reg.code;
+                          return (
+                            <button
+                              key={reg.code}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                onChangeRegiao(reg.code as RegiaoFilter);
+                                setIsRegionOpen(false);
+                              }}
+                              className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs transition ${
+                                isSelected
+                                  ? 'bg-sky-500/15 font-semibold text-sky-800 dark:bg-cyan-400/20 dark:text-cyan-200'
+                                  : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800/70'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className="h-2 w-2 rounded-full bg-emerald-500"
+                                  aria-hidden="true"
+                                />
+                                <span>{reg.label}</span>
+                              </span>
+                              {isSelected && (
+                                <Check
+                                  className="h-4 w-4 text-sky-600 dark:text-cyan-300"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               {/* Custom Glassmorphic Calendar Popover (matches Mobile design) */}
@@ -509,6 +634,7 @@ export function Header({
                     data-testid="desktop-calendar-button"
                     onClick={() => {
                       setIsCalendarOpen((prev) => !prev);
+                      setIsRegionOpen(false);
                       setIsDropdownOpen(false);
                     }}
                     className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition disabled:opacity-60 ${

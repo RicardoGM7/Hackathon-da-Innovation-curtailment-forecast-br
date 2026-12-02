@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import {
   Bar,
   CartesianGrid,
@@ -40,6 +40,7 @@ import {
 } from '../utils/format';
 import { clampHorizonIndex, formatHorizonLabel } from '../utils/map';
 import type { ThemeMode } from '../utils/theme';
+import { FulliaStarIcon } from './FulliaStarIcon';
 import { ShapDrivers } from './ShapDrivers';
 import { ApiErrorBanner } from './StatusStates';
 
@@ -75,7 +76,9 @@ export interface PlantDetailProps {
   debouncedPrice: number | null;
   priceMwh?: number | null;
   horizonIndex: number;
+  onSelectHorizon?: (horizonIndex: number) => void;
   onClose: () => void;
+  onAskAi?: () => void;
   onFocusPriceInput?: () => void;
   fallbackAtivo?: PortfolioAtivoItem | null;
   prefersReducedMotion?: boolean;
@@ -84,6 +87,30 @@ export interface PlantDetailProps {
 }
 
 const CAUSE_CODES: readonly CauseCode[] = ['ENE', 'CNF', 'REL'];
+
+const CAUSE_DESCRIPTIONS: Record<
+  CauseCode,
+  { shortLabel: string; description: string; highlightClass: string }
+> = {
+  ENE: {
+    shortLabel: 'Energética',
+    description: 'Excesso de geração acima do consumo',
+    highlightClass:
+      'border-amber-400/70 bg-amber-50/75 dark:border-amber-400/50 dark:bg-amber-400/12',
+  },
+  CNF: {
+    shortLabel: 'Confiabilidade',
+    description: 'Segurança preventiva da rede',
+    highlightClass:
+      'border-blue-400/70 bg-blue-50/75 dark:border-blue-400/50 dark:bg-blue-400/12',
+  },
+  REL: {
+    shortLabel: 'Elétrica',
+    description: 'Gargalo nas linhas de transmissão',
+    highlightClass:
+      'border-violet-400/70 bg-violet-50/75 dark:border-violet-400/50 dark:bg-violet-400/12',
+  },
+};
 
 export function resolveSelectedDia(
   dias: readonly PrevisaoDia[],
@@ -233,13 +260,13 @@ export interface TooltipPayloadEntry {
 export interface PlantChartTooltipProps {
   active?: boolean;
   payload?: TooltipPayloadEntry[];
-  showObservado: boolean;
+  showObservado?: boolean;
 }
 
 export function PlantChartTooltip({
   active,
   payload,
-  showObservado,
+  showObservado = false,
 }: PlantChartTooltipProps) {
   const point = payload?.[0]?.payload;
   if (!active || !point) {
@@ -301,20 +328,15 @@ export function PlantDetail({
   debouncedPrice,
   priceMwh,
   horizonIndex,
+  onSelectHorizon,
   onClose,
+  onAskAi,
   onFocusPriceInput,
   fallbackAtivo,
   prefersReducedMotion = false,
   theme = 'light',
   className = '',
 }: PlantDetailProps) {
-  const [showObservado, setShowObservado] = useState(false);
-  const [prevIdOns, setPrevIdOns] = useState(selectedIdOns);
-  if (prevIdOns !== selectedIdOns) {
-    setPrevIdOns(selectedIdOns);
-    setShowObservado(false);
-  }
-
   const previsaoQuery = usePrevisao(selectedIdOns, {
     data_emissao: selectedDate ?? undefined,
     preco_mwh: debouncedPrice,
@@ -403,10 +425,6 @@ export function PlantDetail({
   const trimmedCause = selectedDia?.causa_provavel?.trim() ?? '';
   const predominantCause = trimmedCause ? getCauseStyle(trimmedCause) : null;
 
-  const observedCount = chartData.filter(
-    (point) => point.observadoMwh !== null,
-  ).length;
-
   const hasRealDrivers =
     Array.isArray(selectedDia?.drivers) && selectedDia.drivers.length > 0;
 
@@ -430,7 +448,14 @@ export function PlantDetail({
   const normalBarColor = isDark ? '#475569' : '#94A3B8';
   const alertBarColor = isDark ? RISK_STYLES.high.hex : '#EF4444';
   const activeStrokeColor = isDark ? '#22D3EE' : '#0284C7';
-  const obsLineColor = isDark ? '#22D3EE' : '#0284C7';
+
+  const handleSelectChartPoint = (point: PlantChartPoint | undefined) => {
+    if (!point || !onSelectHorizon) {
+      return;
+    }
+    const nextHorizonIndex = includesToday ? point.horizonte : point.horizonte - 1;
+    onSelectHorizon(nextHorizonIndex);
+  };
 
   return (
     <aside
@@ -477,6 +502,24 @@ export function PlantDetail({
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
+
+      {/* Modelo 1: Full-Width CTA Bar — Perguntar ao Fellix AI */}
+      {onAskAi && (
+        <button
+          type="button"
+          onClick={onAskAi}
+          aria-label={`Perguntar ao Fellix AI sobre ${plantTitle}`}
+          data-testid="plant-ask-ai-button"
+          className="group flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-[#0F1C34] px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:border-cyan-400/70 hover:bg-[#152646] hover:shadow-md dark:border-cyan-400/35 dark:bg-[#0B172B] dark:hover:border-cyan-300/70 dark:hover:bg-[#11223E] focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2"
+        >
+          <FulliaStarIcon className="h-4.5 w-4.5 shrink-0 text-[#00DCFF] transition-transform group-hover:scale-110" />
+          <span className="truncate tracking-tight">Perguntar ao Fellix AI</span>
+          <ArrowRight
+            className="h-4 w-4 shrink-0 text-[#00DCFF] transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </button>
+      )}
 
       {/* Loading State */}
       {!effectiveData && previsaoQuery.isPending && <PlantDetailSkeleton />}
@@ -577,18 +620,6 @@ export function PlantDetail({
                   ? 'Previsão (Hoje a D+7)'
                   : 'Previsão 7 Dias (D+1 a D+7)'}
               </h3>
-              <button
-                type="button"
-                onClick={() => setShowObservado((prev) => !prev)}
-                aria-pressed={showObservado}
-                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-sky-500 focus-visible:outline-offset-2 ${
-                  showObservado
-                    ? 'border-sky-500 bg-sky-500/15 text-sky-800 dark:border-cyan-400/60 dark:bg-cyan-400/15 dark:text-cyan-200'
-                    : 'border-slate-900/12 bg-white text-slate-700 hover:border-slate-900/30 hover:text-slate-950 dark:border-slate-400/20 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-slate-400/40 dark:hover:text-white'
-                }`}
-              >
-                <span>Mostrar observado</span>
-              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -613,15 +644,6 @@ export function PlantDetail({
                 />
                 Risco %
               </span>
-              {showObservado && (
-                <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-cyan-300">
-                  <span
-                    className="h-2 w-2 rounded-full bg-sky-600 dark:bg-cyan-400"
-                    aria-hidden="true"
-                  />
-                  Observado (MWh)
-                </span>
-              )}
             </div>
 
             {chartData.length > 0 ? (
@@ -634,6 +656,22 @@ export function PlantDetail({
                   <ComposedChart
                     data={chartData}
                     margin={{ top: 8, right: 4, left: -4, bottom: 0 }}
+                    style={onSelectHorizon ? { cursor: 'pointer' } : undefined}
+                    onClick={(state) => {
+                      const payloadPoint = (
+                        state as {
+                          activePayload?: Array<{ payload?: PlantChartPoint }>;
+                        } | null
+                      )?.activePayload?.[0]?.payload;
+                      if (payloadPoint) {
+                        handleSelectChartPoint(payloadPoint);
+                        return;
+                      }
+                      const idx = state?.activeTooltipIndex;
+                      if (typeof idx === 'number' && chartData[idx]) {
+                        handleSelectChartPoint(chartData[idx]);
+                      }
+                    }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -642,9 +680,14 @@ export function PlantDetail({
                     />
                     <XAxis
                       dataKey="label"
+                      interval={0}
                       tick={{ fill: axisTickColor, fontSize: 11 }}
                       axisLine={{ stroke: gridStroke }}
                       tickLine={false}
+                      tickFormatter={(labelValue: string) => {
+                        const point = chartData.find((p) => p.label === labelValue);
+                        return point?.weekday || labelValue;
+                      }}
                     />
                     <YAxis
                       yAxisId="mwh"
@@ -676,22 +719,25 @@ export function PlantDetail({
                       strokeDasharray="4 4"
                       strokeOpacity={0.55}
                     />
-                    <Tooltip
-                      content={
-                        <PlantChartTooltip showObservado={showObservado} />
-                      }
-                    />
+                    <Tooltip content={<PlantChartTooltip />} />
                     <Bar
                       yAxisId="mwh"
                       dataKey="mwhPrevisto"
                       name="MWh previsto"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={28}
+                      cursor={onSelectHorizon ? 'pointer' : undefined}
+                      onClick={(_data, index) => {
+                        if (typeof index === 'number' && chartData[index]) {
+                          handleSelectChartPoint(chartData[index]);
+                        }
+                      }}
                       isAnimationActive={!prefersReducedMotion}
                     >
                       {chartData.map((entry) => (
                         <Cell
                           key={`bar-${entry.horizonte}`}
+                          cursor={onSelectHorizon ? 'pointer' : undefined}
                           fill={entry.alerta ? alertBarColor : normalBarColor}
                           fillOpacity={entry.isActiveDay ? 1 : 0.72}
                           stroke={entry.isActiveDay ? activeStrokeColor : 'none'}
@@ -710,25 +756,6 @@ export function PlantDetail({
                       activeDot={{ r: 4.5 }}
                       isAnimationActive={!prefersReducedMotion}
                     />
-                    {showObservado && (
-                      <Line
-                        yAxisId="mwh"
-                        type="monotone"
-                        dataKey="observadoMwh"
-                        name="Observado (MWh)"
-                        stroke={obsLineColor}
-                        strokeWidth={2.5}
-                        dot={{
-                          r: 3.5,
-                          fill: obsLineColor,
-                          stroke: isDark ? '#050C1A' : '#FFFFFF',
-                          strokeWidth: 1.5,
-                        }}
-                        activeDot={{ r: 5 }}
-                        connectNulls={false}
-                        isAnimationActive={!prefersReducedMotion}
-                      />
-                    )}
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
@@ -737,19 +764,6 @@ export function PlantDetail({
                 Sem dados de previsão disponíveis para esta emissão.
               </p>
             )}
-
-            {showObservado && chartData.length > 0 && observedCount === 0 && (
-              <p role="status" className="text-[11px] text-amber-700 dark:text-amber-200/90">
-                Sem dados observados disponíveis para esta emissão.
-              </p>
-            )}
-            {showObservado &&
-              observedCount > 0 &&
-              observedCount < chartData.length && (
-                <p role="status" className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Observado exibido apenas para os dias já realizados.
-                </p>
-              )}
           </section>
 
           {/* Causa Provável */}
@@ -796,24 +810,42 @@ export function PlantDetail({
                     ))}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  {causeBreakdown.items.map((item) => (
-                    <div
-                      key={item.code}
-                      className="flex items-center gap-1.5 min-w-0"
-                    >
-                      <span
-                        className={`h-2.5 w-2.5 shrink-0 rounded-sm ${item.style.bgClass}`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-slate-600 dark:text-slate-300">
-                        <strong className={item.style.textClass}>
-                          {item.code}
-                        </strong>{' '}
-                        <span className="tabular-nums">{item.pct}%</span>
-                      </span>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-3 gap-2">
+                  {causeBreakdown.items.map((item) => {
+                    const meta = CAUSE_DESCRIPTIONS[item.code];
+                    const isPredominant = predominantCause?.code === item.code;
+                    return (
+                      <div
+                        key={item.code}
+                        className={`rounded-xl border p-2 space-y-1 transition ${
+                          isPredominant
+                            ? meta.highlightClass
+                            : 'border-slate-900/10 bg-white/80 dark:border-slate-400/15 dark:bg-slate-900/55'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[11px]">
+                          <span className="flex items-center gap-1 min-w-0">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${item.style.bgClass}`}
+                              aria-hidden="true"
+                            />
+                            <strong className={item.style.textClass}>
+                              {item.code}
+                            </strong>
+                          </span>
+                          <span className="font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {item.pct}%
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 leading-tight truncate">
+                          {meta.shortLabel}
+                        </p>
+                        <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                          {meta.description}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             ) : (

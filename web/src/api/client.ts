@@ -1,4 +1,5 @@
 import type {
+  ChatRequestPayload,
   DatasResponse,
   HealthResponse,
   PortfolioParams,
@@ -126,4 +127,127 @@ export function fetchPrevisao(
     `/previsao/${encodeURIComponent(idOns)}${qs}`,
     signal,
   );
+}
+
+export interface ChatStreamCallbacks {
+  onMeta?: (data: { interaction_id?: string; model?: string }) => void;
+  onDelta?: (text: string) => void;
+  onTool?: (data: { name: string; status: string }) => void;
+  onDone?: (data: { interaction_id?: string | null }) => void;
+  onError?: (message: string) => void;
+}
+
+export async function streamChat(
+  payload: ChatRequestPayload,
+  callbacks: ChatStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/chat`, {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    let message = response.statusText || `Erro HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: unknown; message?: unknown };
+      if (typeof body?.detail === 'string' && body.detail.trim()) {
+        message = body.detail;
+      } else if (typeof body?.message === 'string' && body.message.trim()) {
+        message = body.message;
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(message, response.status, response.statusText);
+  }
+
+  if (!response.body) {
+    throw new Error('Resposta de streaming indisponível neste navegador.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const processBlock = (rawBlock: string) => {
+    const lines = rawBlock.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) {
+      return;
+    }
+
+    const rawData = dataLines.join('\n');
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(rawData) as Record<string, unknown>;
+    } catch {
+      if (eventName === 'delta') {
+        callbacks.onDelta?.(rawData);
+      }
+      return;
+    }
+
+    if (eventName === 'meta') {
+      callbacks.onMeta?.({
+        interaction_id:
+          typeof parsed.interaction_id === 'string' ? parsed.interaction_id : undefined,
+        model: typeof parsed.model === 'string' ? parsed.model : undefined,
+      });
+    } else if (eventName === 'delta') {
+      if (typeof parsed.text === 'string' && parsed.text.length > 0) {
+        callbacks.onDelta?.(parsed.text);
+      }
+    } else if (eventName === 'tool') {
+      callbacks.onTool?.({
+        name: typeof parsed.name === 'string' ? parsed.name : 'consulta',
+        status: typeof parsed.status === 'string' ? parsed.status : 'running',
+      });
+    } else if (eventName === 'done') {
+      callbacks.onDone?.({
+        interaction_id:
+          typeof parsed.interaction_id === 'string' ? parsed.interaction_id : null,
+      });
+    } else if (eventName === 'error') {
+      callbacks.onError?.(
+        typeof parsed.message === 'string'
+          ? parsed.message
+          : 'Erro ao processar resposta da IA.',
+      );
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? '';
+    for (const part of parts) {
+      if (part.trim()) {
+        processBlock(part);
+      }
+    }
+  }
+
+  if (buffer.trim()) {
+    processBlock(buffer);
+  }
 }

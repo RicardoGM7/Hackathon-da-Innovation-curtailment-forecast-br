@@ -1062,7 +1062,8 @@ describe('M2 Iteration 2 Remediation Verification', () => {
         precoMwh={null}
       />,
     );
-    expect(mapHtml).toContain('left-2.5 top-2.5');
+    expect(mapHtml).toContain('right-2.5 lg:right-4');
+    expect(mapHtml).toContain('Centralizar mapa no Brasil');
     expect(mapHtml).toContain('min-h-[44px] min-w-[44px]');
   });
 

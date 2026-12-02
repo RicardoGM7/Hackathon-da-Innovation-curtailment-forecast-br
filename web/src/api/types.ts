@@ -85,3 +85,18 @@ export interface PrevisaoParams {
   data_emissao?: string;
   preco_mwh?: number | null;
 }
+
+export interface ChatContextPayload {
+  data_emissao?: string | null;
+  horizonte_index: number;
+  fonte_filter?: string | null;
+  regiao_filter?: string | null;
+  preco_mwh?: number | null;
+  focused_plant_id?: string | null;
+}
+
+export interface ChatRequestPayload {
+  message: string;
+  interaction_id?: string | null;
+  context?: ChatContextPayload;
+}

@@ -81,3 +81,18 @@ class PrevisaoResponse(BaseModel):
     total_mwh_previsto: float
     total_perda_estimada_reais: float | None
     dias: list[PrevisaoDia]
+
+
+class ChatContext(BaseModel):
+    data_emissao: str | None = None
+    horizonte_index: int = Field(default=0, ge=0, le=7)
+    fonte_filter: str | None = None
+    regiao_filter: str | None = None
+    preco_mwh: float | None = None
+    focused_plant_id: str | None = None
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    interaction_id: str | None = None
+    context: ChatContext | None = None

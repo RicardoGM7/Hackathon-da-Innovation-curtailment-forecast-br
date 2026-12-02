@@ -650,34 +650,36 @@ export function BrazilMap({
             )
           ) : null}
 
-          {/* Desktop / Standalone Reset + 2D/3D buttons */}
-          <button
-            type="button"
-            onClick={handleResetView}
-            aria-label="Centralizar mapa no Brasil"
-            title="Centralizar mapa no Brasil"
+          {/* Desktop / Standalone 2D/3D + Reset buttons (stacked on the right) */}
+          <div
             className={`${
-              mobileCleanOverlay ? 'hidden lg:inline-flex' : 'inline-flex'
-            } glass-pill absolute left-2.5 top-2.5 lg:left-4 lg:top-[76px] z-10 h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200`}
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggle3D}
-            aria-pressed={is3D}
-            aria-label={is3D ? 'Alternar mapa para visão 2D' : 'Alternar mapa para torres 3D'}
-            title={is3D ? 'Mudar para visão 2D (pinos)' : 'Mudar para visão 3D (torres)'}
-            className={`${
-              mobileCleanOverlay ? 'hidden lg:inline-flex' : 'inline-flex'
-            } glass-pill absolute top-[154px] lg:top-[224px] z-10 h-11 w-11 min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-bold tracking-tight text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200 ${
+              mobileCleanOverlay ? 'hidden lg:flex' : 'flex'
+            } absolute top-[154px] lg:top-[224px] z-10 flex-col gap-2 ${
               selectedAtivo ? 'right-2.5 lg:right-[416px]' : 'right-2.5 lg:right-4'
             }`}
           >
-            <Layers className="h-3.5 w-3.5 mb-0.5" aria-hidden="true" />
-            <span>{is3D ? '3D' : '2D'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleToggle3D}
+              aria-pressed={is3D}
+              aria-label={is3D ? 'Alternar mapa para visão 2D' : 'Alternar mapa para torres 3D'}
+              title={is3D ? 'Mudar para visão 2D (pinos)' : 'Mudar para visão 3D (torres)'}
+              className="glass-pill inline-flex h-11 w-11 min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl text-[11px] font-bold tracking-tight text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
+            >
+              <Layers className="h-3.5 w-3.5 mb-0.5" aria-hidden="true" />
+              <span>{is3D ? '3D' : '2D'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetView}
+              aria-label="Centralizar mapa no Brasil"
+              title="Centralizar mapa no Brasil"
+              className="glass-pill inline-flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 transition hover:border-sky-500/50 hover:text-sky-600 dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
 
           {/* Non-fatal basemap tile warning */}
           {basemapOffline && (

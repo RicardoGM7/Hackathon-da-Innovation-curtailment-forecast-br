@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { Calendar, Check, DollarSign, Info, Search, X, Zap } from 'lucide-react';
+import { Calendar, Check, DollarSign, Info, Search, X } from 'lucide-react';
 import type { HealthResponse, PortfolioAtivoItem } from '../api/types';
 import { getRiskStyle } from '../constants/colors';
 import {
@@ -205,17 +205,18 @@ export function MobileTopBar({
       <div className="pointer-events-auto relative">
         <div className="glass-pill flex items-center gap-1 rounded-full px-2 py-1">
           {/* Compact Brand Mark */}
-          <span
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-cyan-400/15 dark:text-cyan-300"
-            aria-hidden="true"
-          >
-            <Zap className="h-4.5 w-4.5 fill-current/25" />
-          </span>
-
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="shrink-0 text-sm font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              Fullia
-            </span>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
+            <img
+              src="/fullia-logo.png"
+              alt="Fullia Energy"
+              className="h-6 w-auto shrink-0 object-contain dark:hidden"
+            />
+            <img
+              src="/fullia-logo-dark.png"
+              alt="Fullia Energy"
+              className="hidden h-6 w-auto shrink-0 object-contain dark:block"
+            />
+            <span className="sr-only">Fullia</span>
             {health?.fonte_dados === 'demo' && (
               <span
                 className="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800 dark:text-amber-200"

@@ -27,3 +27,7 @@ fastapi>=0.115.0
 uvicorn>=0.32.0
 httpx>=0.27.0
 pytest>=8.0.0
+
+# Assistente IA (Gemini API)
+google-genai>=2.30.1
+python-dotenv>=1.0.0

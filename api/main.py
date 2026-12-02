@@ -10,8 +10,11 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
+from api.chat import ChatConfigError, get_gemini_api_key, stream_chat_sse
 from api.schemas import (
+    ChatRequest,
     DatasResponse,
     HealthResponse,
     PortfolioResponse,
@@ -164,6 +167,23 @@ def create_app(
             )
         except (KeyError, LookupError) as exc:
             raise HTTPException(status_code=404, detail=str(exc).strip("'\"")) from exc
+
+    @application.post("/chat", tags=["Assistente IA"])
+    def chat(request: ChatRequest) -> StreamingResponse:
+        try:
+            get_gemini_api_key()
+        except ChatConfigError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        return StreamingResponse(
+            stream_chat_sse(_get_store(), request),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     return application
 

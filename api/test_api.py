@@ -163,3 +163,55 @@ def test_previsao_404_not_found(client: TestClient) -> None:
 
     resp_date = client.get("/previsao/ID_INEXISTENTE_XYZ", params={"data_emissao": "1999-01-01"})
     assert resp_date.status_code == 404
+
+
+def test_chat_context_and_tools_with_real_store(client: TestClient) -> None:
+    from api.chat import build_system_instruction, execute_tool_call
+    from api.schemas import ChatContext
+
+    store = client.app.state.store
+    sample_id = next(iter(store.ativos_by_id.keys()))
+    sample_ativo = store.ativos_by_id[sample_id]
+
+    ctx = ChatContext(
+        data_emissao=store.ultima_data,
+        horizonte_index=0,
+        preco_mwh=200.0,
+        focused_plant_id=sample_id,
+    )
+    sys_prompt = build_system_instruction(store, ctx)
+    assert "CONJUNTO FOCADO PELO USUÁRIO" in sys_prompt
+    assert sample_ativo.nome in sys_prompt
+
+    # Tool 1: buscar_conjuntos
+    search_res = execute_tool_call(
+        store, "buscar_conjuntos", {"termo": sample_ativo.nome[:8], "limite": 5}, ctx
+    )
+    assert search_res["total_encontrados"] >= 1
+    assert any(c["id_ons"] == sample_id for c in search_res["conjuntos"])
+
+    # Tool 2: obter_previsao_conjunto (por nome ou id)
+    prev_res = execute_tool_call(
+        store, "obter_previsao_conjunto", {"id_ons_ou_nome": sample_ativo.nome}, ctx
+    )
+    assert prev_res["ativo"]["id_ons"] == sample_id
+    assert len(prev_res["dias"]) in (7, 8)
+
+    # Tool 3: listar_top_riscos
+    top_res = execute_tool_call(
+        store, "listar_top_riscos", {"horizonte_index": 0, "limite": 5}, ctx
+    )
+    assert len(top_res["top_riscos"]) == 5
+    assert top_res["total_conjuntos"] >= 100
+
+
+def test_chat_endpoint_returns_503_without_api_key(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr("api.chat.load_dotenv", lambda *a, **kw: False)
+
+    resp = client.post("/chat", json={"message": "Olá"})
+    assert resp.status_code == 503
+    assert "GEMINI_API_KEY" in resp.json()["detail"]

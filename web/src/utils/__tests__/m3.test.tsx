@@ -993,8 +993,10 @@ describe('M3 ShapDrivers component', () => {
         ]}
       />,
     );
-    expect(html).toContain('Por que a IA alertou? (SHAP)');
+    expect(html).toContain('O que puxou a previsão de corte?');
     expect(html).toContain('Ilustrativo');
+    expect(html).toContain('Reduz risco');
+    expect(html).toContain('Aumenta risco');
     expect(html).toContain('Padrão de fim de semana');
     expect(html).toContain('+1,30');
     expect(html).toContain('-0,42');
@@ -1006,7 +1008,7 @@ describe('M3 ShapDrivers component', () => {
     expect(emptyHtml).toContain('Nenhum fator ilustrativo disponível');
   });
 
-  it('snaps sub-threshold impacts (-0.004, +0.004) to neutral slate styling and 0% bar width (L3)', () => {
+  it('snaps sub-threshold impacts (-0.004, +0.004) to neutral slate styling with no directional bar (L3)', () => {
     const { container } = setupDomEnvironment();
     const root = createRoot(container as unknown as Element);
     act(() => {
@@ -1035,11 +1037,9 @@ describe('M3 ShapDrivers component', () => {
       expect(valueSpan.className).not.toContain('text-cyan-300');
       expect(valueSpan.className).not.toContain('text-amber-300');
       expect(valueSpan.className).not.toContain('text-red-300');
-      const barDiv = li!.querySelector('div')?.querySelector('div');
-      expect(barDiv).toBeDefined();
-      expect(barDiv!.className).toContain('bg-slate-500');
-      expect(barDiv!.className).not.toContain('bg-cyan-400');
-      expect(barDiv!.style.width).toBe('0%');
+      const divs = li!.querySelectorAll('div');
+      expect(divs.some((d) => d.className.includes('bg-cyan-400'))).toBe(false);
+      expect(divs.some((d) => d.className.includes('bg-red-500'))).toBe(false);
     }
 
     act(() => {
@@ -1278,27 +1278,14 @@ describe('M3 PlantDetail component', () => {
     expect(container.textContent).toContain('Impacto (estimativa)');
     expect(container.textContent).toContain('Estimativa · R$ 180/MWh');
 
-    // Recharts 7-day SVG rendered
+    // Recharts 7-day SVG rendered with abbreviated weekday ticks and no "Mostrar observado" button
     expect(container.textContent).toContain('Previsão 7 Dias (D+1 a D+7)');
     const svgs = container.querySelectorAll('svg');
     expect(svgs.length).toBeGreaterThan(0);
-
-    // Toggle "Mostrar observado"
-    const obsToggle = container
-      .querySelectorAll('button')
-      .find((b) => b.textContent.includes('Mostrar observado'));
-    expect(obsToggle).toBeDefined();
-    expect(obsToggle!.getAttribute('aria-pressed')).toBe('false');
-    expect(obsToggle!.className).toContain('min-h-[44px]');
-
-    act(() => {
-      obsToggle!.click();
-    });
-    expect(obsToggle!.getAttribute('aria-pressed')).toBe('true');
-    expect(container.textContent).toContain('Observado (MWh)');
-    expect(container.textContent).toContain(
-      'Observado exibido apenas para os dias já realizados.',
-    );
+    expect(container.textContent).toContain('Dom');
+    expect(container.textContent).toContain('Seg');
+    expect(container.textContent).not.toContain('Mostrar observado');
+    expect(container.textContent).not.toContain('Observado (MWh)');
 
     // Causa provável
     expect(container.textContent).toContain('Causa provável');
@@ -1309,7 +1296,7 @@ describe('M3 PlantDetail component', () => {
     expect(container.textContent).toContain('5%');
 
     // SHAP Drivers
-    expect(container.textContent).toContain('Por que a IA alertou? (SHAP)');
+    expect(container.textContent).toContain('O que puxou a previsão de corte?');
     expect(container.textContent).toContain('Ilustrativo');
     expect(container.textContent).toContain('Padrão de fim de semana');
 
@@ -1421,16 +1408,11 @@ describe('M3 PlantDetail component', () => {
       'Distribuição detalhada de causas indisponível para este dia.',
     );
 
-    // All-null observado status message when toggled
+    // "Mostrar observado" button is intentionally omitted for MVP
     const obsToggle = container
       .querySelectorAll('button')
       .find((b) => b.textContent.includes('Mostrar observado'));
-    act(() => {
-      obsToggle!.click();
-    });
-    expect(container.textContent).toContain(
-      'Sem dados observados disponíveis para esta emissão.',
-    );
+    expect(obsToggle).toBeUndefined();
 
     // Now set priceMwh=200 while perda_estimada_reais is null -> fallback computes 4305 * 200 = R$ 861 mil
     await act(async () => {
@@ -1797,7 +1779,7 @@ describe('M3 App integration', () => {
       ),
     ).not.toBeNull();
     expect(container.textContent).toContain('Previsão 7 Dias (D+1 a D+7)');
-    expect(container.textContent).toContain('Por que a IA alertou? (SHAP)');
+    expect(container.textContent).toContain('O que puxou a previsão de corte?');
 
     const closeBtn = container.querySelector(
       '[aria-label="Fechar detalhes da usina"]',
@@ -1885,7 +1867,7 @@ describe('M3 App integration', () => {
       await new Promise((r) => setTimeout(r, 25));
     });
 
-    // L5: Select Conj. Arinos 2 500 kV, toggle Mostrar observado, then switch directly to Ventos da Bahia III
+    // Direct plant switch from Conj. Arinos 2 500 kV to Ventos da Bahia III
     const arinosBtn = container
       .querySelectorAll('button')
       .find((b) => b.textContent.includes('Conj. Arinos 2 500 kV'));
@@ -1896,14 +1878,7 @@ describe('M3 App integration', () => {
       await new Promise((r) => setTimeout(r, 30));
     });
 
-    const obsToggle1 = container
-      .querySelectorAll('button')
-      .find((b) => b.textContent.includes('Mostrar observado'));
-    expect(obsToggle1).toBeDefined();
-    act(() => {
-      obsToggle1!.click();
-    });
-    expect(obsToggle1!.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).not.toContain('Mostrar observado');
 
     const bahiaBtn = container
       .querySelectorAll('button')
@@ -1918,11 +1893,6 @@ describe('M3 App integration', () => {
     expect(
       container.querySelector('[aria-label="Resumo da usina Ventos da Bahia III"]'),
     ).not.toBeNull();
-    const obsToggle2 = container
-      .querySelectorAll('button')
-      .find((b) => b.textContent.includes('Mostrar observado'));
-    expect(obsToggle2).toBeDefined();
-    expect(obsToggle2!.getAttribute('aria-pressed')).toBe('false');
 
     // M3: Select SOLAR plant (Conj. Arinos 2 500 kV), click "Eólica" -> closes,
     //     then click "Todas" -> MUST remain closed (selectedPlantId cleared)

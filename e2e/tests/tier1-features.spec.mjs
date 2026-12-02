@@ -710,12 +710,12 @@ test.describe('Tier 1 — Core Features (FA01–FA15, 78 tests)', () => {
       await expect(page.getByText(/62\s*%/).first()).toBeVisible();
     });
 
-    test('FA11-06: "Por que a IA alertou?" renders SHAP drivers with visible "Ilustrativo" badge', async ({ page }) => {
+    test('FA11-06: "O que puxou a previsão de corte?" renders SHAP drivers with visible "Ilustrativo" badge', async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await gotoApp(page);
       await waitForAppReady(page);
       await openPlantFromList(page, /Conj\. Arinos 2/i);
-      await expect(page.getByText(/Por que a IA alertou\?/i).first()).toBeVisible();
+      await expect(page.getByText(/O que puxou a previsão de corte\?/i).first()).toBeVisible();
       await expect(page.getByText(/Ilustrativo/i).first()).toBeVisible();
     });
   });

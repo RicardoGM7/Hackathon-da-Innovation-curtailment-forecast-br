@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ListFilter } from 'lucide-react';
 import { useDatas, useHealth, usePortfolio } from './api/hooks';
+import type { AtivoInfo } from './api/types';
 import {
   computeHorizonKpis,
   filterPortfolioAtivos,
@@ -30,6 +31,8 @@ import {
 import { useIsDesktop } from './utils/viewport';
 import { BottomSheet, type BottomSheetState } from './components/BottomSheet';
 import { BrazilMap } from './components/BrazilMap';
+import { ChatWidget, type ChatMessage } from './components/ChatWidget';
+import { FellixEnsinaWidget } from './components/FellixEnsinaWidget';
 import { Header } from './components/Header';
 import { AttributionFooter, InfoModal } from './components/InfoModal';
 import { MobileTopBar } from './components/MobileTopBar';
@@ -92,12 +95,17 @@ export function App() {
   const [liveHorizontes, setLiveHorizontes] = useState<readonly number[]>([
     1, 2, 3, 4, 5, 6, 7,
   ]);
+  const isDesktop = useIsDesktop();
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
+  const [isChatOpen, setIsChatOpen] = useState<boolean>(false);
+  const [isEnsinaOpen, setIsEnsinaOpen] = useState<boolean>(isDesktop);
+  const [chatFocusedPlant, setChatFocusedPlant] = useState<AtivoInfo | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInteractionId, setChatInteractionId] = useState<string | null>(null);
   const [isInfoOpen, setIsInfoOpen] = useState<boolean>(false);
   const [sheetState, setSheetState] = useState<BottomSheetState>('peek');
 
-  const isDesktop = useIsDesktop();
   const prefersReducedMotion = usePrefersReducedMotion();
   const infoButtonRef = useRef<HTMLButtonElement | null>(null);
   const priceInputRef = useRef<HTMLInputElement | null>(null);
@@ -221,6 +229,46 @@ export function App() {
     setSheetState('peek');
   };
 
+  const handleToggleRanking = () => {
+    setIsRankingOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsChatOpen(false);
+        setIsEnsinaOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleChat = () => {
+    setIsChatOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsRankingOpen(false);
+        setIsEnsinaOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleEnsina = () => {
+    setIsEnsinaOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setIsRankingOpen(false);
+        setIsChatOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const handleAskAiForPlant = (ativo: AtivoInfo) => {
+    setChatFocusedPlant(ativo);
+    setIsRankingOpen(false);
+    setIsEnsinaOpen(false);
+    setIsChatOpen(true);
+  };
+
   const handleChangeFonte = (nextFonte: FonteFilter) => {
     setFonteFilter(nextFonte);
     if (selectedPlantId && portfolioQuery.data) {
@@ -255,6 +303,11 @@ export function App() {
   const handleMobileSelectForecastDay = (nextIndex: number) => {
     setUserSelectedDate(null);
     setHorizonIndex(clampHorizonIndex(nextIndex, liveHorizontes.length));
+    setIsPlaying(false);
+  };
+
+  const handleSelectChartHorizon = (nextIndex: number) => {
+    setHorizonIndex(clampHorizonIndex(nextIndex, portfolioHorizontes.length));
     setIsPlaying(false);
   };
 
@@ -420,8 +473,52 @@ export function App() {
             )}
           </div>
 
+          {/* Top-Left Stack: Fellix AI + Fellix Ensina (above Ranking / KPI Card) */}
+          <div
+            className={`pointer-events-none absolute left-4 top-[76px] z-20 flex flex-col gap-2.5 ${
+              isChatOpen
+                ? 'w-[320px] xl:w-[345px] bottom-[126px]'
+                : 'items-start'
+            }`}
+          >
+            <ChatWidget
+              isOpen={isChatOpen}
+              onToggleOpen={handleToggleChat}
+              onClose={() => setIsChatOpen(false)}
+              focusedPlant={chatFocusedPlant}
+              onClearFocusedPlant={() => setChatFocusedPlant(null)}
+              messages={chatMessages}
+              onMessagesChange={setChatMessages}
+              interactionId={chatInteractionId}
+              onInteractionIdChange={setChatInteractionId}
+              context={{
+                data_emissao: effectiveDate,
+                horizonte_index: safeHorizon,
+                fonte_filter: fonteFilter,
+                regiao_filter: regiaoFilter,
+                preco_mwh: priceMwh,
+              }}
+              className={
+                isChatOpen
+                  ? 'pointer-events-auto animate-fade-in flex-1 max-h-[540px] min-h-0'
+                  : 'pointer-events-auto animate-fade-in self-start shrink-0'
+              }
+            />
+
+            <FellixEnsinaWidget
+              isOpen={isEnsinaOpen}
+              onToggleOpen={handleToggleEnsina}
+              onClose={() => setIsEnsinaOpen(false)}
+              className={
+                isEnsinaOpen
+                  ? 'pointer-events-auto animate-fade-in shrink-0'
+                  : 'pointer-events-auto animate-fade-in self-start shrink-0'
+              }
+            />
+          </div>
+
           {/* Bottom-Left Compact KPI Card + On-Demand Ranking Drawer (Desktop Option 3) */}
-          <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex w-[320px] xl:w-[345px] max-h-[calc(100dvh-145px)] flex-col justify-end gap-2.5">
+          <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex w-[320px] xl:w-[345px] max-h-[calc(100dvh-165px)] flex-col justify-end gap-2.5">
             {isRankingOpen && (
               <TopRiscosList
                 ativos={filteredAtivos}
@@ -491,7 +588,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setIsRankingOpen((prev) => !prev)}
+                onClick={handleToggleRanking}
                 aria-expanded={isRankingOpen}
                 className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-slate-900/10 bg-slate-50/90 px-3 text-xs font-semibold text-slate-800 transition hover:border-sky-500/50 hover:bg-white hover:text-sky-700 dark:border-slate-400/20 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:border-cyan-400/50 dark:hover:text-cyan-200"
               >
@@ -518,7 +615,9 @@ export function App() {
                 debouncedPrice={debouncedPriceMwh}
                 priceMwh={priceMwh}
                 horizonIndex={safeHorizon}
+                onSelectHorizon={handleSelectChartHorizon}
                 onClose={handleClosePlant}
+                onAskAi={() => handleAskAiForPlant(selectedAtivo.ativo)}
                 onFocusPriceInput={() => priceInputRef.current?.focus()}
                 fallbackAtivo={selectedAtivo}
                 prefersReducedMotion={prefersReducedMotion}
@@ -593,6 +692,34 @@ export function App() {
                 />
               </div>
             )}
+
+            {!isChatOpen && !isEnsinaOpen && (
+              <div className="flex flex-col items-end gap-2">
+                <div className="pointer-events-auto">
+                  <ChatWidget
+                    isOpen={false}
+                    onToggleOpen={handleToggleChat}
+                    focusedPlant={chatFocusedPlant}
+                    onClearFocusedPlant={() => setChatFocusedPlant(null)}
+                    context={{
+                      data_emissao: effectiveDate,
+                      horizonte_index: safeHorizon,
+                      fonte_filter: fonteFilter,
+                      regiao_filter: regiaoFilter,
+                      preco_mwh: priceMwh,
+                    }}
+                    isMobile
+                  />
+                </div>
+                <div className="pointer-events-auto">
+                  <FellixEnsinaWidget
+                    isOpen={false}
+                    onToggleOpen={handleToggleEnsina}
+                    isMobile
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Floating Play FAB on left above timeline + 7-day no-scroll Timeline Pill above peeking Bottom Sheet */}
@@ -647,7 +774,9 @@ export function App() {
                 debouncedPrice={debouncedPriceMwh}
                 priceMwh={priceMwh}
                 horizonIndex={safeHorizon}
+                onSelectHorizon={handleSelectChartHorizon}
                 onClose={handleClosePlant}
+                onAskAi={() => handleAskAiForPlant(selectedAtivo.ativo)}
                 onFocusPriceInput={() => priceInputRef.current?.focus()}
                 fallbackAtivo={selectedAtivo}
                 prefersReducedMotion={prefersReducedMotion}
@@ -670,6 +799,61 @@ export function App() {
 
             <AttributionFooter health={healthQuery.data} className="pt-2 px-1" />
           </BottomSheet>
+
+          {/* Mobile Fellix AI Chat Modal */}
+          {isChatOpen && (
+            <div
+              className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-3 backdrop-blur-xs dark:bg-slate-950/75"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setIsChatOpen(false);
+                }
+              }}
+            >
+              <div className="w-full max-w-md">
+                <ChatWidget
+                  isOpen
+                  onToggleOpen={handleToggleChat}
+                  onClose={() => setIsChatOpen(false)}
+                  focusedPlant={chatFocusedPlant}
+                  onClearFocusedPlant={() => setChatFocusedPlant(null)}
+                  messages={chatMessages}
+                  onMessagesChange={setChatMessages}
+                  interactionId={chatInteractionId}
+                  onInteractionIdChange={setChatInteractionId}
+                  context={{
+                    data_emissao: effectiveDate,
+                    horizonte_index: safeHorizon,
+                    fonte_filter: fonteFilter,
+                    regiao_filter: regiaoFilter,
+                    preco_mwh: priceMwh,
+                  }}
+                  isMobile
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Fellix Ensina Video Modal */}
+          {isEnsinaOpen && (
+            <div
+              className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-3 backdrop-blur-xs dark:bg-slate-950/75"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setIsEnsinaOpen(false);
+                }
+              }}
+            >
+              <div className="w-full max-w-md">
+                <FellixEnsinaWidget
+                  isOpen
+                  onToggleOpen={handleToggleEnsina}
+                  onClose={() => setIsEnsinaOpen(false)}
+                  isMobile
+                />
+              </div>
+            </div>
+          )}
         </>
       )}
 

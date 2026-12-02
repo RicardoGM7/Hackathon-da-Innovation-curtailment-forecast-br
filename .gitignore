@@ -5,6 +5,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .ipynb_checkpoints/
+.env
+.env.local
 
 # Dados brutos e processados (pesados — manter apenas a estrutura de pastas)
 data/raw/**/*
