@@ -1,10 +1,14 @@
-"""Assistente de IA do FullIA Energy usando Gemini Interactions API (SSE + Function Calling)."""
+"""Assistente de IA do FullIA Energy usando Gemini API (generate_content_stream + SSE + Function Calling)."""
 
 from __future__ import annotations
 
 import json
 import logging
 import os
+import threading
+import time
+import uuid
+from collections import OrderedDict
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -21,6 +25,57 @@ load_dotenv(ROOT / ".env", override=False)
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_ROUNDS = 4
+MAX_SESSIONS = 100
+SESSION_TTL_SECONDS = 3600
+MAX_HISTORY_ITEMS = 24
+
+_CLIENT_CACHE: dict[str, Any] = {}
+_CLIENT_LOCK = threading.Lock()
+_SESSIONS: OrderedDict[str, tuple[float, list[Any]]] = OrderedDict()
+_SESSION_LOCK = threading.Lock()
+
+
+def _get_genai_client(api_key: str) -> Any:
+    """Reutiliza um único genai.Client por api_key (evita recriar pool HTTP/TLS a cada turno)."""
+    with _CLIENT_LOCK:
+        client = _CLIENT_CACHE.get(api_key)
+        if client is None:
+            from google import genai
+
+            client = genai.Client(api_key=api_key)
+            _CLIENT_CACHE[api_key] = client
+        return client
+
+
+def _load_session_history(session_id: str | None) -> tuple[str, list[Any]]:
+    now = time.monotonic()
+    with _SESSION_LOCK:
+        # Remove sessões expiradas
+        expired = [k for k, (ts, _) in _SESSIONS.items() if now - ts > SESSION_TTL_SECONDS]
+        for k in expired:
+            _SESSIONS.pop(k, None)
+
+        if session_id and session_id in _SESSIONS:
+            _, hist = _SESSIONS[session_id]
+            _SESSIONS.move_to_end(session_id)
+            _SESSIONS[session_id] = (now, hist)
+            return session_id, list(hist)
+
+    return uuid.uuid4().hex, []
+
+
+def _save_session_history(session_id: str, history: list[Any]) -> None:
+    trimmed = history[-MAX_HISTORY_ITEMS:]
+    # Garante que o histórico recortado comece em um turno do usuário (não no meio de uma tool response)
+    while trimmed and getattr(trimmed[0], "role", None) != "user":
+        trimmed = trimmed[1:]
+
+    now = time.monotonic()
+    with _SESSION_LOCK:
+        _SESSIONS[session_id] = (now, trimmed)
+        _SESSIONS.move_to_end(session_id)
+        while len(_SESSIONS) > MAX_SESSIONS:
+            _SESSIONS.popitem(last=False)
 
 
 class ChatConfigError(RuntimeError):
@@ -579,148 +634,108 @@ def _parse_args_json(raw: Any) -> dict[str, Any]:
     return {}
 
 
+def _build_genai_tools() -> list[Any]:
+    from google.genai import types
+
+    declarations = [
+        types.FunctionDeclaration(
+            name=tool["name"],
+            description=tool["description"],
+            parameters_json_schema=tool["parameters"],
+        )
+        for tool in CHAT_TOOLS
+    ]
+    return [types.Tool(function_declarations=declarations)]
+
+
 def stream_chat_sse(store: ForecastStore, request: ChatRequest) -> Iterator[str]:
-    """Executa a conversa com Gemini via Interactions API com suporte a SSE e Function Calling."""
-    from google import genai
+    """Executa a conversa com Gemini via generate_content_stream com suporte a SSE e Function Calling."""
+    from google.genai import types
 
     api_key = get_gemini_api_key()
     model = get_gemini_model()
-    client = genai.Client(api_key=api_key)
+    client = _get_genai_client(api_key)
 
     system_instruction = build_system_instruction(store, request.context)
-    previous_id = (request.interaction_id or "").strip() or None
-    current_input: Any = request.message.strip()
+    requested_id = (request.interaction_id or "").strip() or None
+    session_id, history = _load_session_history(requested_id)
 
-    last_interaction_id: str | None = previous_id
+    user_text = request.message.strip()
+    contents: list[Any] = list(history)
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_text)]))
+
+    genai_tools = _build_genai_tools()
+    config = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        tools=genai_tools,
+    )
+
+    yield _format_sse("meta", {"interaction_id": session_id, "model": model})
 
     try:
         for _round in range(MAX_TOOL_ROUNDS):
-            create_kwargs: dict[str, Any] = {
-                "model": model,
-                "input": current_input,
-                "system_instruction": system_instruction,
-                "tools": CHAT_TOOLS,
-                "stream": True,
-            }
-            if previous_id:
-                create_kwargs["previous_interaction_id"] = previous_id
+            stream = client.models.generate_content_stream(
+                model=model,
+                contents=contents,
+                config=config,
+            )
 
-            try:
-                stream = client.interactions.create(**create_kwargs)
-            except Exception as exc:
-                # Se previous_interaction_id expirou ou ficou inválido, tenta sem ele no 1º round
-                if previous_id and _round == 0:
-                    logger.warning(
-                        "previous_interaction_id inválido/expirado (%s); reiniciando sessão.",
-                        exc,
-                    )
-                    create_kwargs.pop("previous_interaction_id", None)
-                    previous_id = None
-                    stream = client.interactions.create(**create_kwargs)
-                else:
-                    raise
+            model_parts: list[Any] = []
+            pending_calls: list[Any] = []
 
-            turn_interaction_id: str | None = None
-            pending_calls: dict[int, dict[str, Any]] = {}
-            active_call_index: int | None = None
+            for chunk in stream:
+                candidates = getattr(chunk, "candidates", None) or []
+                if not candidates:
+                    continue
+                content = getattr(candidates[0], "content", None)
+                parts = getattr(content, "parts", None) or []
+                for part in parts:
+                    model_parts.append(part)
+                    fc = getattr(part, "function_call", None)
+                    if fc is not None:
+                        pending_calls.append(fc)
+                        continue
+                    is_thought = bool(getattr(part, "thought", False))
+                    text = getattr(part, "text", None)
+                    if text and not is_thought:
+                        yield _format_sse("delta", {"text": text})
 
-            for event in stream:
-                event_type = getattr(event, "event_type", None)
-
-                if event_type == "interaction.created":
-                    interaction = getattr(event, "interaction", None)
-                    inter_id = getattr(interaction, "id", None)
-                    if inter_id:
-                        turn_interaction_id = str(inter_id)
-                        last_interaction_id = turn_interaction_id
-                        yield _format_sse(
-                            "meta",
-                            {"interaction_id": turn_interaction_id, "model": model},
-                        )
-
-                elif event_type == "step.start":
-                    step = getattr(event, "step", None)
-                    step_idx = getattr(event, "index", len(pending_calls))
-                    if getattr(step, "type", None) == "function_call":
-                        call_id = getattr(step, "id", None)
-                        call_name = getattr(step, "name", None)
-                        initial_args = getattr(step, "arguments", None)
-                        pending_calls[step_idx] = {
-                            "id": call_id,
-                            "name": call_name,
-                            "args_chunks": [],
-                            "initial_args": initial_args,
-                        }
-                        active_call_index = step_idx
-
-                elif event_type == "step.delta":
-                    delta = getattr(event, "delta", None)
-                    delta_type = getattr(delta, "type", None)
-                    if delta_type == "text":
-                        text = getattr(delta, "text", None)
-                        if text:
-                            yield _format_sse("delta", {"text": text})
-                    elif delta_type == "arguments_delta":
-                        step_idx = getattr(event, "index", active_call_index)
-                        arg_chunk = getattr(delta, "arguments", "")
-                        if step_idx is not None and step_idx in pending_calls and arg_chunk:
-                            pending_calls[step_idx]["args_chunks"].append(str(arg_chunk))
-
-                elif event_type == "step.stop":
-                    step_idx = getattr(event, "index", None)
-                    if step_idx == active_call_index:
-                        active_call_index = None
+            if model_parts:
+                contents.append(types.Content(role="model", parts=model_parts))
 
             if not pending_calls:
                 break
 
-            # Executa todas as chamadas de ferramenta solicitadas neste turno
-            function_results: list[dict[str, Any]] = []
-            for idx in sorted(pending_calls.keys()):
-                call = pending_calls[idx]
-                call_id = call.get("id")
-                call_name = call.get("name")
-                if not call_id or not call_name:
+            tool_response_parts: list[Any] = []
+            for fc in pending_calls:
+                call_name = str(getattr(fc, "name", "") or "").strip()
+                if not call_name:
                     continue
 
                 yield _format_sse("tool", {"name": call_name, "status": "running"})
 
-                raw_args = (
-                    "".join(call["args_chunks"])
-                    if call["args_chunks"]
-                    else call.get("initial_args")
-                )
+                raw_args = getattr(fc, "args", None)
                 parsed_args = _parse_args_json(raw_args)
                 tool_output = execute_tool_call(
                     store=store,
-                    name=str(call_name),
+                    name=call_name,
                     arguments=parsed_args,
                     context=request.context,
                 )
-
-                function_results.append(
-                    {
-                        "type": "function_result",
-                        "name": str(call_name),
-                        "call_id": str(call_id),
-                        "result": {
-                            "content": [
-                                {
-                                    "type": "text",
-                                    "text": json.dumps(tool_output, ensure_ascii=False),
-                                }
-                            ]
-                        },
-                    }
+                tool_response_parts.append(
+                    types.Part.from_function_response(
+                        name=call_name,
+                        response=tool_output,
+                    )
                 )
 
-            if not function_results or not turn_interaction_id:
+            if not tool_response_parts:
                 break
 
-            previous_id = turn_interaction_id
-            current_input = function_results
+            contents.append(types.Content(role="user", parts=tool_response_parts))
 
-        yield _format_sse("done", {"interaction_id": last_interaction_id})
+        _save_session_history(session_id, contents)
+        yield _format_sse("done", {"interaction_id": session_id})
     except ChatConfigError as exc:
         yield _format_sse("error", {"message": str(exc)})
     except Exception as exc:
