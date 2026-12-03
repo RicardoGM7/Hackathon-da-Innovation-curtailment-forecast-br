@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -36,12 +37,19 @@ def create_app(
         or DEFAULT_SERVING_DIR
     )
     if enable_auto_refresh is None:
+        # Opt-in por padrão para evitar OOM em hospedagens com limite de 512 MB (ex.: Render Free).
+        # Para ativar em VPS/ambiente com mais RAM, defina FULLIA_ENABLE_AUTO_REFRESH=1.
+        env_enabled = os.environ.get("FULLIA_ENABLE_AUTO_REFRESH", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
         env_disabled = os.environ.get("FULLIA_DISABLE_AUTO_REFRESH", "").strip().lower() in (
             "1",
             "true",
             "yes",
         )
-        auto_refresh_enabled = not env_disabled
+        auto_refresh_enabled = env_enabled and not env_disabled
     else:
         auto_refresh_enabled = enable_auto_refresh
 
@@ -58,6 +66,9 @@ def create_app(
 
             meta = await asyncio.to_thread(run_fast_daily_update, None, force)
             if meta is not None:
+                # Libera o store anterior antes de carregar o novo para reduzir pico de RAM
+                application.state.store = None
+                gc.collect()
                 application.state.store = await asyncio.to_thread(ForecastStore, target_dir)
                 return {
                     "updated": True,

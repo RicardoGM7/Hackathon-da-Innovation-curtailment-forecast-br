@@ -6,12 +6,12 @@
     "Eólica": 156,
     "Solar": 86
   },
-  "n_datas_emissao": 118,
+  "n_datas_emissao": 119,
   "primeira_data": "2026-08-07",
-  "ultima_data": "2026-12-02",
-  "n_linhas": 194029,
+  "ultima_data": "2026-12-03",
+  "n_linhas": 195917,
   "holdout_metricas": {},
-  "ultima_atualizacao_live_utc": "2026-12-02T10:53:11.303608+00:00",
-  "data_emissao_ao_vivo": "2026-12-02",
+  "ultima_atualizacao_live_utc": "2026-12-03T11:28:25.545020+00:00",
+  "data_emissao_ao_vivo": "2026-12-03",
   "inclui_hoje_d0": true
 }

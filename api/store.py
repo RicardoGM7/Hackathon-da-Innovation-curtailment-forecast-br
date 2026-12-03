@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import math
+import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from api.schemas import (
     AtivoInfo,
@@ -155,6 +158,9 @@ class ForecastStore:
         self.horizontes_by_date: dict[str, list[int]] = {}
         self.row_index: dict[tuple[str, str], tuple[int, int]] = {}
         self._cols: dict[str, np.ndarray] = {}
+        self._shap_col: pa.Array | pa.ChunkedArray | None = None
+        self._data_alvo_col: pa.Array | pa.ChunkedArray | None = None
+        self._causa_col: pa.Array | pa.ChunkedArray | None = None
         self._has_drivers: bool = False
         self._has_obs_flag: bool = False
         self.aviso: str = (
@@ -171,30 +177,26 @@ class ForecastStore:
                 "Execute antes: python -m src.models.export_serving_dataset"
             )
 
-        ativos_df = pd.read_parquet(ativos_path)
-        for row in ativos_df.itertuples(index=False):
+        ativos_table = pq.read_table(ativos_path)
+        for row in ativos_table.to_pylist():
             ativo = AtivoInfo(
-                id_ons=str(row.id_ons),
-                nome=str(row.nome),
-                fonte=str(row.fonte),
-                estado=str(row.estado),
-                subsistema=str(row.subsistema),
-                latitude=round(float(row.latitude), 6),
-                longitude=round(float(row.longitude), 6),
-                potencia_mw=round(float(row.potencia_mw), 2),
+                id_ons=sys.intern(str(row["id_ons"])),
+                nome=str(row["nome"]),
+                fonte=sys.intern(str(row["fonte"])),
+                estado=sys.intern(str(row["estado"])),
+                subsistema=sys.intern(str(row["subsistema"])),
+                latitude=round(float(row["latitude"]), 6),
+                longitude=round(float(row["longitude"]), 6),
+                potencia_mw=round(float(row["potencia_mw"]), 2),
             )
             self.ativos_by_id[ativo.id_ons] = ativo
+        del ativos_table
 
-        preds_df = pd.read_parquet(preds_path)
-        # Garante ordenação por (data_emissao, id_ons, horizonte) e blocos de 7 dias
-        preds_df = preds_df.sort_values(
-            ["data_emissao", "id_ons", "horizonte"], ascending=[True, True, True]
-        ).reset_index(drop=True)
+        schema_names = set(pq.read_schema(preds_path).names)
+        self._has_drivers = "shap_drivers_json" in schema_names
+        self._has_obs_flag = "has_observado" in schema_names
 
-        # Extrai arrays colunares leves para acesso O(1) em get_previsao
-        self._has_drivers = "shap_drivers_json" in preds_df.columns
-        self._has_obs_flag = "has_observado" in preds_df.columns
-        col_names = [
+        read_cols = [
             "id_ons",
             "data_emissao",
             "data_alvo",
@@ -212,32 +214,83 @@ class ForecastStore:
             "y_causa_dia",
         ]
         if self._has_drivers:
-            col_names.append("shap_drivers_json")
+            read_cols.append("shap_drivers_json")
         if self._has_obs_flag:
-            col_names.append("has_observado")
+            read_cols.append("has_observado")
 
-        self._cols = {c: preds_df[c].to_numpy() for c in col_names}
+        preds_table = pq.read_table(preds_path, columns=read_cols)
+        # Garante ordenação por (data_emissao, id_ons, horizonte) em C++ (sem cópia pandas)
+        preds_table = preds_table.sort_by(
+            [
+                ("data_emissao", "ascending"),
+                ("id_ons", "ascending"),
+                ("horizonte", "ascending"),
+            ]
+        )
 
-        data_arr = self._cols["data_emissao"]
-        id_arr = self._cols["id_ons"]
+        # Arrays numéricos compactos (float32 / int8) — economia de ~65% de RAM
+        float_cols = (
+            "prob_houve_corte",
+            "prob_corte_severo_20",
+            "mwh_previsto",
+            "prob_causa_ENE",
+            "prob_causa_CNF",
+            "prob_causa_REL",
+            "y_corte_mwh",
+        )
+        int_cols = (
+            "horizonte",
+            "alerta_operacional",
+            "y_houve_corte",
+            "y_corte_severo_20",
+        )
+        self._cols = {}
+        for c in float_cols:
+            self._cols[c] = np.nan_to_num(
+                preds_table[c].to_numpy(zero_copy_only=False).astype(np.float32, copy=False),
+                nan=0.0,
+            )
+        for c in int_cols:
+            self._cols[c] = np.nan_to_num(
+                preds_table[c].to_numpy(zero_copy_only=False), nan=0
+            ).astype(np.int8, copy=False)
+        if self._has_obs_flag:
+            self._cols["has_observado"] = preds_table["has_observado"].to_numpy(
+                zero_copy_only=False
+            ).astype(np.bool_, copy=False)
+
+        # Mantém colunas de texto grandes diretamente em buffers Arrow compactos (sem criar ~1M de str Python)
+        self._data_alvo_col = preds_table["data_alvo"].combine_chunks()
+        self._causa_col = preds_table["y_causa_dia"].combine_chunks()
+        if self._has_drivers:
+            self._shap_col = preds_table["shap_drivers_json"].combine_chunks()
+        else:
+            self._shap_col = None
+
+        # Para construir o índice de blocos por (data_emissao, id_ons), usa listas efêmeras e descarta ao final
+        data_list = preds_table["data_emissao"].to_pylist()
+        id_list = preds_table["id_ons"].to_pylist()
         hor_arr = self._cols["horizonte"]
         risco_arr = np.round(
             np.clip(self._cols["prob_corte_severo_20"].astype(np.float64), 0.0, 1.0), 4
         )
-        mwh_arr = np.round(np.clip(self._cols["mwh_previsto"].astype(np.float64), 0.0, None), 1)
-        alerta_arr = self._cols["alerta_operacional"].astype(np.int8) == 1
+        mwh_arr = np.round(
+            np.clip(self._cols["mwh_previsto"].astype(np.float64), 0.0, None), 1
+        )
+        alerta_arr = self._cols["alerta_operacional"] == 1
+        n_rows = preds_table.num_rows
+        del preds_table
 
-        n_rows = len(preds_df)
         fonte_norm_cache = {k: normalize_text(v.fonte) for k, v in self.ativos_by_id.items()}
         by_date_temp: dict[str, list[_PortfolioEntry]] = {}
 
         # Varre blocos contíguos de 7 dias (D+1..D+7) ou 8 dias (Hoje D+0 + D+1..D+7)
         i = 0
         while i < n_rows:
-            d_str = str(data_arr[i])
-            id_str = str(id_arr[i])
+            d_str = sys.intern(str(data_list[i]))
+            id_str = sys.intern(str(id_list[i]))
             j = i + 1
-            while j < n_rows and str(data_arr[j]) == d_str and str(id_arr[j]) == id_str:
+            while j < n_rows and data_list[j] == d_str and id_list[j] == id_str:
                 j += 1
             block_len = j - i
             is_valid_8 = block_len == 8 and int(hor_arr[i]) == 0 and int(hor_arr[j - 1]) == 7
@@ -258,6 +311,8 @@ class ForecastStore:
                     self.row_index[(d_str, id_str)] = (i, block_len)
             i = j
 
+        del data_list, id_list, risco_arr, mwh_arr, alerta_arr
+
         self.dates = sorted(by_date_temp.keys())
         self.date_set = set(self.dates)
         for date_str in self.dates:
@@ -270,6 +325,9 @@ class ForecastStore:
             self.horizontes_by_date[date_str] = (
                 [0, 1, 2, 3, 4, 5, 6, 7] if first_len == 8 else [1, 2, 3, 4, 5, 6, 7]
             )
+
+        gc.collect()
+        pa.default_memory_pool().release_unused()
 
     @property
     def primeira_data(self) -> str:
@@ -396,7 +454,9 @@ class ForecastStore:
                 houve_corte = bool(int(cols["y_houve_corte"][idx]) == 1)
                 corte_severo = bool(int(cols["y_corte_severo_20"][idx]) == 1)
                 obs_mwh = round(max(0.0, float(cols["y_corte_mwh"][idx])), 1)
-                raw_causa = cols["y_causa_dia"][idx]
+                raw_causa = (
+                    self._causa_col[idx].as_py() if self._causa_col is not None else None
+                )
                 obs_causa = (
                     str(raw_causa).strip()
                     if houve_corte
@@ -415,14 +475,17 @@ class ForecastStore:
                 observado = None
 
             drivers = (
-                _parse_drivers(cols["shap_drivers_json"][idx])
-                if self._has_drivers
+                _parse_drivers(self._shap_col[idx].as_py())
+                if self._has_drivers and self._shap_col is not None
                 else None
             )
 
+            data_alvo_val = (
+                self._data_alvo_col[idx].as_py() if self._data_alvo_col is not None else ""
+            )
             dias.append(
                 PrevisaoDia(
-                    data_alvo=str(cols["data_alvo"][idx]),
+                    data_alvo=str(data_alvo_val),
                     horizonte=int(cols["horizonte"][idx]),
                     prob_corte=prob_corte,
                     prob_corte_severo=prob_sev,
