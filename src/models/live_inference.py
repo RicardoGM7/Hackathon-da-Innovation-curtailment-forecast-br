@@ -69,6 +69,7 @@ RECENT_DAILY_PATHS = {
     "EOLICA": SERVING / "recent_daily_eolica.parquet",
 }
 RECENT_KEEP_DAYS = 150
+MAX_SERVING_EMISSION_DATES = 120
 PLATT_EPS = 1e-6
 
 
@@ -726,6 +727,12 @@ def _atomic_write_serving(
         combined = pd.concat([hist_srv, new_live_df], ignore_index=True)
     else:
         combined = new_live_df.copy()
+
+    # Mantém janela móvel fixa das últimas N datas de emissão para limitar disco e RAM em produção
+    all_emission_dates = sorted(combined["data_emissao"].unique().tolist())
+    if len(all_emission_dates) > MAX_SERVING_EMISSION_DATES:
+        keep_dates = set(all_emission_dates[-MAX_SERVING_EMISSION_DATES:])
+        combined = combined[combined["data_emissao"].isin(keep_dates)].copy()
 
     combined = combined.sort_values(
         ["data_emissao", "id_ons", "horizonte"], ascending=[True, True, True]
