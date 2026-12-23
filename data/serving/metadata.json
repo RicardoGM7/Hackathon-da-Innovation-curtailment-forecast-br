@@ -1,17 +1,17 @@
 {
   "gerado_em_utc": "2026-12-01T20:31:35.685373+00:00",
   "modelo": "V4_Oficial_Ensemble (LightGBM + LogReg + Volume 2 Etapas + Causa OvR + TreeSHAP)",
-  "n_ativos": 242,
+  "n_ativos": 240,
   "ativos_por_fonte": {
     "Eólica": 156,
     "Solar": 86
   },
   "n_datas_emissao": 120,
-  "primeira_data": "2026-08-24",
-  "ultima_data": "2026-12-22",
-  "n_linhas": 202090,
+  "primeira_data": "2026-08-25",
+  "ultima_data": "2026-12-23",
+  "n_linhas": 202340,
   "holdout_metricas": {},
-  "ultima_atualizacao_live_utc": "2026-12-22T16:49:09.875258+00:00",
-  "data_emissao_ao_vivo": "2026-12-22",
+  "ultima_atualizacao_live_utc": "2026-12-23T16:40:02.551916+00:00",
+  "data_emissao_ao_vivo": "2026-12-23",
   "inclui_hoje_d0": true
 }
