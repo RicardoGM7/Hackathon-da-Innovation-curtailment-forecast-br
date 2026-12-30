@@ -7,11 +7,11 @@
     "Solar": 86
   },
   "n_datas_emissao": 120,
-  "primeira_data": "2026-08-31",
-  "ultima_data": "2026-12-29",
-  "n_linhas": 203924,
+  "primeira_data": "2026-09-01",
+  "ultima_data": "2026-12-30",
+  "n_linhas": 204188,
   "holdout_metricas": {},
-  "ultima_atualizacao_live_utc": "2026-12-29T17:17:51.596070+00:00",
-  "data_emissao_ao_vivo": "2026-12-29",
+  "ultima_atualizacao_live_utc": "2026-12-30T19:33:57.201166+00:00",
+  "data_emissao_ao_vivo": "2026-12-30",
   "inclui_hoje_d0": true
 }
